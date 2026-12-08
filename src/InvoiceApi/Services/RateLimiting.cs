@@ -1,4 +1,5 @@
 using System.Threading.RateLimiting;
+using InvoiceApi.Middleware;
 using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.AspNetCore.RateLimiting;
 
@@ -79,6 +80,12 @@ public static class RateLimiting
                 }));
 
         opts.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+        // Same { error } body as every other error — the limiter itself only sets the status
+        opts.OnRejected = (rejected, ct) => new ValueTask(ErrorResponses.WriteAsync(
+            rejected.HttpContext,
+            StatusCodes.Status429TooManyRequests,
+            ErrorResponses.MessageFor(StatusCodes.Status429TooManyRequests),
+            ct));
     }
 
     private static string ClientIp(HttpContext ctx) =>

@@ -116,6 +116,34 @@ DELETE /api/invoices/{id}           — delete draft (drafts only, 409 otherwise
 
 Full spec available via Swagger when running locally.
 
+### Error responses
+
+Every error — whichever part of the pipeline rejects the request — is JSON with
+one shape:
+
+```json
+{ "error": "Invalid credentials." }
+```
+
+`error` is a human-readable sentence, or a stable code where a client has to
+branch on it (`email_not_verified`, `demo_account_readonly`,
+`invalid_or_expired_token`, `invalid_current_password`, `validation_failed`).
+This includes the `401` for a missing or invalid Bearer token, `403`, unknown
+routes (`404`), wrong method (`405`), wrong content type (`415`), rate limiting
+(`429`) and unexpected failures (`500`, always the generic
+`An unexpected error occurred.` — details go to the log only).
+
+A request that fails validation or binding (limits, required fields, malformed
+JSON, a non-numeric `page`) additionally names the offending fields, keyed by
+the JSON names the client sent (`$` = the body as a whole):
+
+```json
+{
+  "error": "validation_failed",
+  "errors": { "lineItems[0].quantity": ["The field Quantity must be between 0.001 and 1000000."] }
+}
+```
+
 ### Example: register, verify, create invoice
 
 ```http
@@ -187,7 +215,7 @@ The demo account includes 16 invoices (15 plus one Stornorechnung) across 7 reci
 dotnet test
 ```
 
-296 unit tests covering service logic, totals, line-item ordering, number generation, finalize/cancel/reopen lifecycle (incl. issue-date stamping and number reuse after reopen), PDF + E-Rechnung XML archiving, PDF page breaks (a line item or the closing block never splits across pages), XRechnung generation (Kleinunternehmer / Regelbesteuerung / Storno golden cases), audit trail, user isolation, stats aggregation, auth flows (incl. e-mail verification, password reset, and anti-enumeration), the refresh-token cleanup rule, and the fail-fast e-mail/SMTP startup validation.
+342 tests covering service logic, totals, line-item ordering, number generation, finalize/cancel/reopen lifecycle (incl. issue-date stamping and number reuse after reopen), PDF + E-Rechnung XML archiving, PDF page breaks (a line item or the closing block never splits across pages), XRechnung generation (Kleinunternehmer / Regelbesteuerung / Storno golden cases), audit trail, user isolation, stats aggregation, auth flows (incl. e-mail verification, password reset, and anti-enumeration), the refresh-token cleanup rule, the fail-fast e-mail/SMTP startup validation, and the uniform `{ error }` shape of every error response (validation, 401/403, 404/405/415, 429, 500 — run through an in-memory server).
 
 ---
 

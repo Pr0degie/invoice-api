@@ -1,5 +1,6 @@
 using System.Net;
 using System.Reflection;
+using System.Text.Json;
 using FluentAssertions;
 using InvoiceApi.Controllers;
 using InvoiceApi.Services;
@@ -66,6 +67,27 @@ public class RateLimitingTests : IAsyncLifetime
 
         (await Post("/login", FrontendContainer, "198.51.100.1")).Should().Be(429);
         (await Post("/login", FrontendContainer, "198.51.100.2")).Should().Be(200);
+    }
+
+    [Fact]
+    public async Task Rejection_Returns429_WithErrorBody()
+    {
+        for (var i = 0; i < 5; i++)
+            await Post("/login", FrontendContainer, "198.51.100.50");
+
+        var ctx = await _server.SendAsync(c =>
+        {
+            c.Request.Method = HttpMethods.Post;
+            c.Request.Path = "/login";
+            c.Connection.RemoteIpAddress = IPAddress.Parse(FrontendContainer);
+            c.Request.Headers["X-Forwarded-For"] = "198.51.100.50";
+        });
+
+        ctx.Response.StatusCode.Should().Be(429);
+        ctx.Response.ContentType.Should().StartWith("application/json");
+        using var reader = new StreamReader(ctx.Response.Body);
+        var body = JsonDocument.Parse(await reader.ReadToEndAsync());
+        body.RootElement.GetProperty("error").GetString().Should().Be("Too many requests.");
     }
 
     [Fact]

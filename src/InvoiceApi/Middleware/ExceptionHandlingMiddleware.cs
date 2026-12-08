@@ -3,10 +3,12 @@ using InvoiceApi.Exceptions;
 namespace InvoiceApi.Middleware;
 
 /// <summary>
-/// Maps domain exceptions to HTTP status codes with the { error } body shape
-/// the frontend expects. Controllers throw; nobody try/catches per action.
+/// Maps exceptions to HTTP status codes with the { error } body shape the
+/// frontend expects. Controllers throw; nobody try/catches per action.
+/// Domain exceptions carry their own client-facing message; anything else is
+/// logged and answered with a generic 500 — no exception text leaves the API.
 /// </summary>
-public class ExceptionHandlingMiddleware(RequestDelegate next)
+public class ExceptionHandlingMiddleware(RequestDelegate next, ILogger<ExceptionHandlingMiddleware> logger)
 {
     public async Task InvokeAsync(HttpContext ctx)
     {
@@ -14,13 +16,23 @@ public class ExceptionHandlingMiddleware(RequestDelegate next)
         {
             await next(ctx);
         }
-        catch (Exception ex) when (StatusCodeFor(ex) is int status)
+        catch (Exception ex)
         {
-            if (ctx.Response.HasStarted)
+            // Nothing left to answer: the response is already on the wire, or
+            // the client went away and the cancellation is just that.
+            if (ctx.Response.HasStarted
+                || (ex is OperationCanceledException && ctx.RequestAborted.IsCancellationRequested))
                 throw;
 
-            ctx.Response.StatusCode = status;
-            await ctx.Response.WriteAsJsonAsync(new { error = ex.Message });
+            if (StatusCodeFor(ex) is int status)
+            {
+                await ErrorResponses.WriteAsync(ctx, status, ex.Message);
+                return;
+            }
+
+            logger.LogError(ex, "Unhandled exception for {Method} {Path}", ctx.Request.Method, ctx.Request.Path);
+            await ErrorResponses.WriteAsync(
+                ctx, StatusCodes.Status500InternalServerError, ErrorResponses.Unexpected);
         }
     }
 
