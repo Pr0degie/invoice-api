@@ -11,6 +11,9 @@ obj/
 TestResults/
 *.trx
 
+## Local Docker Compose overrides (machine-specific port mappings etc.)
+docker-compose.override.yml
+
 ## OS files
 .DS_Store
 Thumbs.db
