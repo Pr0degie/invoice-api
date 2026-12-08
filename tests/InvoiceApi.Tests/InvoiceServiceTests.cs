@@ -230,6 +230,52 @@ public class InvoiceServiceTests : IDisposable
         result[0].RecipientName.Should().Be("Müller GmbH");
     }
 
+    [Fact]
+    public async Task ListAsync_Pages_AreDisjointAndCoverEverything()
+    {
+        for (var i = 0; i < 5; i++)
+            await _sut.CreateAsync(BuildRequest());
+
+        var first = await _sut.ListAsync(null, false, 1, 2);
+        var second = await _sut.ListAsync(null, false, 2, 2);
+        var third = await _sut.ListAsync(null, false, 3, 2);
+
+        first.Should().HaveCount(2);
+        second.Should().HaveCount(2);
+        third.Should().HaveCount(1);
+        first.Concat(second).Concat(third).Select(i => i.Id).Should().OnlyHaveUniqueItems();
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(-3)]
+    public async Task ListAsync_PageBelowOne_ReturnsTheFirstPage(int page)
+    {
+        await _sut.CreateAsync(BuildRequest());
+        await _sut.CreateAsync(BuildRequest());
+
+        (await _sut.ListAsync(null, false, page, 10)).Should().HaveCount(2);
+    }
+
+    [Fact]
+    public async Task ListAsync_PageFarBeyondTheData_ReturnsEmpty()
+    {
+        await _sut.CreateAsync(BuildRequest());
+
+        // (100_000_000 - 1) * 25 does not fit into int — unclamped, the offset wraps
+        // to a negative number (Postgres: error, InMemory: everything).
+        (await _sut.ListAsync(null, false, 100_000_000, 25)).Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task ListAsync_PageSizeBelowOne_IsClampedToOne()
+    {
+        await _sut.CreateAsync(BuildRequest());
+        await _sut.CreateAsync(BuildRequest());
+
+        (await _sut.ListAsync(null, false, 1, 0)).Should().HaveCount(1);
+    }
+
     // ── Finalize: numbering ─────────────────────────────────────────────────
 
     [Fact]

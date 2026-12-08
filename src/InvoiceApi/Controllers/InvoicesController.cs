@@ -72,6 +72,8 @@ public class InvoicesController(
     /// <remarks>
     /// status: Draft | Finalized | Paid | Cancelled | Overdue. "Overdue" is a virtual
     /// filter (Finalized invoices past their due date) — it is not a stored status.
+    /// Returns a flat array without a total count; page is clamped to ≥ 1 and
+    /// pageSize to 1–100 (InvoiceService.ListAsync).
     /// </remarks>
     [HttpGet]
     [ProducesResponseType<List<InvoiceResponse>>(StatusCodes.Status200OK)]
@@ -83,8 +85,6 @@ public class InvoicesController(
         [FromQuery] string? search = null,
         CancellationToken ct = default)
     {
-        pageSize = Math.Clamp(pageSize, 1, 100);
-
         InvoiceStatus? statusFilter = null;
         var overdueOnly = false;
         if (!string.IsNullOrWhiteSpace(status))

@@ -25,6 +25,11 @@ public class InvoiceService(AppDbContext db, ICurrentUserService currentUser, IP
     // as a backstop, the unique (UserId, Number) index — losers retry with a fresh number.
     private const int MaxNumberingAttempts = 5;
 
+    // Largest page a list request may ask for. MaxPage keeps (page - 1) * pageSize
+    // inside int for every allowed page size.
+    public const int MaxPageSize = 100;
+    private const int MaxPage = int.MaxValue / MaxPageSize;
+
     private DateOnly Today() => BusinessDate.Today(clock);
 
     public async Task<InvoiceResponse> CreateAsync(CreateInvoiceRequest req, CancellationToken ct = default)
@@ -100,6 +105,13 @@ public class InvoiceService(AppDbContext db, ICurrentUserService currentUser, IP
     public async Task<List<InvoiceResponse>> ListAsync(InvoiceStatus? status, bool overdueOnly, int page, int pageSize, string? search = null, CancellationToken ct = default)
     {
         var userId = currentUser.CurrentUserId;
+
+        // Normalised here, not in the controller: page < 1 would become a negative
+        // OFFSET (Postgres rejects it → 500), and a huge page overflows the offset
+        // into a negative value as well.
+        pageSize = Math.Clamp(pageSize, 1, MaxPageSize);
+        page = Math.Clamp(page, 1, MaxPage);
+
         var query = db.Invoices.Include(i => i.LineItems.OrderBy(li => li.Position)).Where(i => i.UserId == userId);
 
         if (status.HasValue)
@@ -123,6 +135,9 @@ public class InvoiceService(AppDbContext db, ICurrentUserService currentUser, IP
 
         return await query
             .OrderByDescending(i => i.CreatedAt)
+            // Tie-breaker: without a total order, rows sharing a CreatedAt could
+            // repeat or go missing between two pages.
+            .ThenByDescending(i => i.Id)
             .Skip((page - 1) * pageSize)
             .Take(pageSize)
             .Select(i => i.ToResponse(null))
