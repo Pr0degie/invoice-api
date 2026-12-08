@@ -37,7 +37,7 @@ Deployed via Coolify (Docker) on a Hetzner VPS. Frontend authenticates via crede
 | Auth | `Microsoft.AspNetCore.Authentication.JwtBearer` + custom refresh-token store |
 | PDF | QuestPDF |
 | Logging | Serilog (JSON structured to stdout) |
-| Testing | xUnit + EF Core InMemory/SQLite (service-level, no WebApplicationFactory), 282 tests |
+| Testing | xUnit + EF Core InMemory/SQLite (service-level, no WebApplicationFactory), 296 tests |
 
 ---
 
@@ -46,7 +46,7 @@ Deployed via Coolify (Docker) on a Hetzner VPS. Frontend authenticates via crede
 ```bash
 docker compose up                    # postgres + api on :8080 (Development env, Swagger enabled)
 dotnet build                         # local build
-dotnet test                          # full xUnit suite (282 tests must stay green)
+dotnet test                          # full xUnit suite (296 tests must stay green)
 dotnet ef migrations add <Name> --project src/InvoiceApi
 dotnet ef database update --project src/InvoiceApi
 ```
@@ -59,7 +59,7 @@ Health: `GET /health` → 200. Swagger UI: `http://localhost:8080/swagger` (Deve
 
 - **User-isolation in every query.** `_db.Invoices.Where(i => i.UserId == userId)…`. No exceptions. Code review reject otherwise.
 - **DTOs in, DTOs out.** Never accept or return EF entities directly. Mapping in the service layer.
-- **Computed fields are server-authoritative.** `subtotal`, `taxAmount`, `total` for invoices and `total` for line items are computed in `InvoiceService` — ignore any value the client sends.
+- **Computed fields are server-authoritative.** `subtotal`, `taxAmount`, `total` for invoices and `total` for line items are computed in `InvoiceService` — ignore any value the client sends. Every cent amount is rounded with `Money.Round` (commercial, half away from zero) — never bare `Math.Round`, whose default is banker's rounding.
 - **Status transitions are validated.** Only `Draft` invoices may be `PUT` or `DELETE`d (409 otherwise) — and a reopened draft (one that owns a `Number`) may never be deleted, only re-finalized (gap-free numbering). The `PATCH /status` endpoint enforces the legal transition set.
 - **Per-user invoice numbers via `InvoiceNumberSequences`, not MAX/COUNT.** One sequence row per `(UserId, Year)`; the counter is an EF concurrency token, unique index `(UserId, Number)` as backstop. Assigned only at finalization — never reused. Don't refactor back to MAX or COUNT.
 - **CORS via configuration.** `Cors:AllowedOrigins` array in appsettings, env override `Cors__AllowedOrigins__0` in prod. Optional preview-deploy origins via `Cors:PreviewOriginSuffix` (`SetIsOriginAllowed`).

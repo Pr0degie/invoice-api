@@ -289,7 +289,7 @@ public class PdfService : IPdfService
 
             // totals — § 19: no VAT line at all, total = net
             var net = invoice.Subtotal;
-            var vat = Math.Round(net * taxRate, 2);
+            var vat = Money.Round(net * taxRate);
 
             end.Item().AlignRight().Column(totals =>
             {

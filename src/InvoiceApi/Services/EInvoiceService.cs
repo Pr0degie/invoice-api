@@ -32,7 +32,7 @@ public class EInvoiceService : IEInvoiceService
         var taxCategory = smallBusiness ? TaxCategoryCodes.E : TaxCategoryCodes.S;
 
         var net = invoice.Subtotal;
-        var tax = Math.Round(net * taxRate, 2);
+        var tax = Money.Round(net * taxRate);
         var total = net + tax;
 
         var descriptor = InvoiceDescriptor.CreateInvoice(

@@ -67,7 +67,7 @@ public class InvoiceService(AppDbContext db, ICurrentUserService currentUser, IP
             Currency = req.Currency.ToUpperInvariant(),
             Notes = req.Notes,
             LineItems = lineItems,
-            TotalAmount = subtotal + Math.Round(subtotal * taxRate, 2)
+            TotalAmount = subtotal + Money.Round(subtotal * taxRate)
         };
 
         db.Invoices.Add(invoice);
@@ -185,7 +185,7 @@ public class InvoiceService(AppDbContext db, ICurrentUserService currentUser, IP
         db.LineItems.AddRange(newItems);
 
         var subtotal = newItems.Sum(li => li.Total);
-        invoice.TotalAmount = subtotal + Math.Round(subtotal * invoice.TaxRate, 2);
+        invoice.TotalAmount = subtotal + Money.Round(subtotal * invoice.TaxRate);
 
         await db.SaveChangesAsync(ct);
 

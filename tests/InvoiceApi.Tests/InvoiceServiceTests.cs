@@ -1341,6 +1341,53 @@ public class InvoiceServiceTests : IDisposable
         UpdatedAt = DateTime.UtcNow,
     };
 
+    [Fact]
+    public async Task CreateAsync_RoundsHalfCentLineTotalsCommercially()
+    {
+        // 2.5 x 0.33 = 0.825 -> 0.83 (banker's rounding would give 0.82)
+        var result = await _sut.CreateAsync(BuildRequest() with
+        {
+            TaxRate = 0m,
+            LineItems = [new() { Description = "Half cent", Quantity = 2.5m, UnitPrice = 0.33m, Unit = "piece" }]
+        });
+
+        result.LineItems.Single().Total.Should().Be(0.83m);
+        result.Total.Should().Be(0.83m);
+        (await _db.Invoices.SingleAsync(i => i.Id == result.Id)).TotalAmount.Should().Be(0.83m);
+    }
+
+    [Fact]
+    public async Task CreateAsync_RoundsHalfCentTaxCommercially()
+    {
+        // 107.50 x 19 % = 20.425 -> 20.43 (banker's rounding would give 20.42)
+        var result = await _sut.CreateAsync(BuildRequest() with
+        {
+            TaxRate = 0.19m,
+            LineItems = [new() { Description = "Net 107.50", Quantity = 1m, UnitPrice = 107.50m, Unit = "flat" }]
+        });
+
+        result.Subtotal.Should().Be(107.50m);
+        result.TaxAmount.Should().Be(20.43m);
+        result.Total.Should().Be(127.93m);
+        (await _db.Invoices.SingleAsync(i => i.Id == result.Id)).TotalAmount.Should().Be(127.93m);
+    }
+
+    [Fact]
+    public async Task UpdateAsync_RoundsHalfCentTaxCommercially()
+    {
+        var created = await _sut.CreateAsync(BuildRequest());
+
+        var updated = await _sut.UpdateAsync(created.Id, BuildRequest() with
+        {
+            TaxRate = 0.19m,
+            LineItems = [new() { Description = "Net 107.50", Quantity = 1m, UnitPrice = 107.50m, Unit = "flat" }]
+        });
+
+        updated.TaxAmount.Should().Be(20.43m);
+        updated.Total.Should().Be(127.93m);
+        (await _db.Invoices.SingleAsync(i => i.Id == created.Id)).TotalAmount.Should().Be(127.93m);
+    }
+
     private static CreateInvoiceRequest BuildRequest() => new()
     {
         SenderName = "Tobias Dev",

@@ -69,7 +69,7 @@ public class Invoice
 
     // computed — not stored
     public decimal Subtotal => LineItems.Sum(i => i.Total);
-    public decimal TaxAmount => Math.Round(Subtotal * TaxRate, 2);
+    public decimal TaxAmount => Money.Round(Subtotal * TaxRate);
     public decimal Total => Subtotal + TaxAmount;
 }
 
@@ -92,7 +92,7 @@ public class LineItem
     // math — FlatRate only changes the rendering.
     public LineItemDisplayMode DisplayMode { get; set; } = LineItemDisplayMode.AsEntered;
 
-    public decimal Total => Math.Round(Quantity * UnitPrice, 2);
+    public decimal Total => Money.Round(Quantity * UnitPrice);
 }
 
 public enum LineItemDisplayMode
