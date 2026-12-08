@@ -15,8 +15,11 @@ REST API for creating invoices and exporting them as PDF plus German E-Rechnung 
 - Exports invoices as properly formatted A4 PDFs
 - Generates a legally binding German **E-Rechnung** (XRechnung 3.0 / EN 16931, CII XML) per finalized invoice, archived immutably alongside the PDF (§ 19 → tax category E; Storno → type 384)
 - Track status: Draft → Finalized → Paid, plus Storno (cancellation) invoices — overdue is derived from the due date, not stored
-- Pagination, filtering by status
-- Swagger UI out of the box
+- List with paging, status filter and search (invoice number / recipient)
+- JWT auth with rotating refresh tokens, e-mail verification and password reset — every query is scoped to the signed-in user
+- Swagger UI out of the box (Development)
+
+This is the backend of InvoiceFlow; the Next.js frontend lives in a separate repository.
 
 ## Stack
 
@@ -34,20 +37,26 @@ REST API for creating invoices and exporting them as PDF plus German E-Rechnung 
 
 ## Getting started
 
-**Prerequisites:** Docker, .NET 10 SDK
+**Prerequisites:** Docker. The .NET 10 SDK is only needed for `dotnet run` / `dotnet test`.
 
 ```bash
 git clone https://github.com/Pr0degie/invoice-api
 cd invoice-api
 
-# spin up the API + Postgres
+# API on :8080 + Postgres 16, Development mode, demo data seeded
 docker compose up
-
-# or run locally against a local DB
-dotnet run --project src/InvoiceApi
 ```
 
-Swagger UI: [http://localhost:8080/swagger](http://localhost:8080/swagger)
+Swagger UI: [http://localhost:8080/swagger](http://localhost:8080/swagger) — log in with the [demo account](#demo).
+
+To run the API from source instead, start only the database and set the environment explicitly:
+
+```bash
+docker compose up -d db
+ASPNETCORE_ENVIRONMENT=Development dotnet run --project src/InvoiceApi   # http://localhost:5000
+```
+
+Without `ASPNETCORE_ENVIRONMENT=Development` (PowerShell: `$env:ASPNETCORE_ENVIRONMENT = "Development"`) the API starts in Production mode and stops with a configuration error — Production has no built-in signing key and no mail provider.
 
 ---
 
@@ -168,7 +177,7 @@ A demo user is seeded on the first startup (empty database) when `Seed:Enabled=t
 
 Because the password is public, the demo account can't change its password, request a reset link or delete itself (`403 demo_account_readonly`). Invoices and profile stay editable.
 
-The demo account includes 15 invoices across 6 recipients, various statuses (Draft, Finalized — shown as "Open", some of them overdue — Paid, Cancelled), and 11 months of history — enough to make the dashboard stats meaningful.
+The demo account includes 16 invoices (15 plus one Stornorechnung) across 7 recipients, various statuses (Draft, Finalized — shown as "Open", some of them overdue — Paid, Cancelled), and 11 months of history — enough to make the dashboard stats meaningful.
 
 ---
 
