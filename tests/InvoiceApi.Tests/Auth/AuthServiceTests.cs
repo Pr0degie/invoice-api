@@ -105,6 +105,36 @@ public class AuthServiceTests : IDisposable
     }
 
     [Fact]
+    public async Task Register_ShouldTrimSurroundingWhitespaceFromEmail()
+    {
+        await _sut.RegisterAsync(new RegisterDto("  padded@example.com ", "password123", "User"));
+
+        (await _db.Users.AnyAsync(u => u.Email == "padded@example.com")).Should().BeTrue();
+        _email.Last.To.Should().Be("padded@example.com");
+    }
+
+    [Fact]
+    public async Task Register_SameAddressWithSurroundingWhitespace_IsADuplicate()
+    {
+        await _sut.RegisterAsync(new RegisterDto("twice@example.com", "password123", "User 1"));
+
+        var act = () => _sut.RegisterAsync(new RegisterDto(" twice@example.com ", "password123", "User 2"));
+
+        await act.Should().ThrowAsync<ValidationException>()
+            .WithMessage("*Email already in use*");
+    }
+
+    [Fact]
+    public async Task Login_ShouldIgnoreSurroundingWhitespaceInEmail()
+    {
+        await RegisterVerifiedAsync("spaces@example.com");
+
+        var result = await _sut.LoginAsync(new LoginDto(" spaces@example.com ", "password123"));
+
+        result.Token.Should().NotBeNullOrEmpty();
+    }
+
+    [Fact]
     public async Task Login_WithValidVerifiedCredentials_ShouldReturnTokens()
     {
         await RegisterVerifiedAsync("login@example.com", "mypassword");

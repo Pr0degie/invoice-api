@@ -61,11 +61,16 @@ public class AuthService(
         return candidate is "de" or "en" ? candidate : DefaultLocale;
     }
 
+    // One spelling per address: surrounding whitespace survives [EmailAddress]
+    // (mobile keyboards append a space after autocomplete) and would otherwise
+    // create an account whose owner can't log in with the address as typed.
+    private static string NormalizeEmail(string email) => email.Trim().ToLowerInvariant();
+
     private static string GraceCacheKey(string tokenHash) => $"refresh-grace:{tokenHash}";
 
     public async Task<MessageResponseDto> RegisterAsync(RegisterDto dto, CancellationToken ct = default)
     {
-        var normalizedEmail = dto.Email.ToLowerInvariant();
+        var normalizedEmail = NormalizeEmail(dto.Email);
 
         if (await db.Users.AnyAsync(u => u.Email == normalizedEmail, ct))
             throw new ValidationException("Email already in use.");
@@ -95,7 +100,7 @@ public class AuthService(
 
     public async Task<AuthResponseDto> LoginAsync(LoginDto dto, CancellationToken ct = default)
     {
-        var normalizedEmail = dto.Email.ToLowerInvariant();
+        var normalizedEmail = NormalizeEmail(dto.Email);
         var user = await db.Users.FirstOrDefaultAsync(u => u.Email == normalizedEmail, ct);
 
         if (user is null || user.DeletedAt is not null)
@@ -190,7 +195,7 @@ public class AuthService(
 
     public async Task<MessageResponseDto> ForgotPasswordAsync(ForgotPasswordDto dto, CancellationToken ct = default)
     {
-        var normalizedEmail = dto.Email.ToLowerInvariant();
+        var normalizedEmail = NormalizeEmail(dto.Email);
         var user = await db.Users.FirstOrDefaultAsync(u => u.Email == normalizedEmail, ct);
 
         // The demo account never gets a reset link — handled like an unknown address.
@@ -244,7 +249,7 @@ public class AuthService(
 
     public async Task<MessageResponseDto> ResendVerificationAsync(ResendVerificationDto dto, CancellationToken ct = default)
     {
-        var normalizedEmail = dto.Email.ToLowerInvariant();
+        var normalizedEmail = NormalizeEmail(dto.Email);
         var user = await db.Users.FirstOrDefaultAsync(u => u.Email == normalizedEmail, ct);
 
         // Only unverified accounts get a fresh link; verified (or unknown) do the
