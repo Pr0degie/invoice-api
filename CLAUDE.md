@@ -37,7 +37,7 @@ Deployed via Coolify (Docker) on a Hetzner VPS. Frontend authenticates via crede
 | Auth | `Microsoft.AspNetCore.Authentication.JwtBearer` + custom refresh-token store |
 | PDF | QuestPDF |
 | Logging | Serilog (JSON structured to stdout) |
-| Testing | xUnit + EF Core InMemory/SQLite (service-level, no WebApplicationFactory), 296 tests |
+| Testing | xUnit + EF Core InMemory/SQLite (service-level, no WebApplicationFactory; pipeline behaviour via an in-memory `TestServer` with the real configuration methods — `RateLimitingTests`, `ErrorShapePipelineTests`), 342 tests |
 
 ---
 
@@ -46,7 +46,7 @@ Deployed via Coolify (Docker) on a Hetzner VPS. Frontend authenticates via crede
 ```bash
 docker compose up                    # postgres + api on :8080 (Development env, Swagger enabled)
 dotnet build                         # local build
-dotnet test                          # full xUnit suite (296 tests must stay green)
+dotnet test                          # full xUnit suite (342 tests must stay green)
 dotnet ef migrations add <Name> --project src/InvoiceApi
 dotnet ef database update --project src/InvoiceApi
 ```
@@ -64,6 +64,12 @@ Health: `GET /health` → 200. Swagger UI: `http://localhost:8080/swagger` (Deve
 - **Per-user invoice numbers via `InvoiceNumberSequences`, not MAX/COUNT.** One sequence row per `(UserId, Year)`; the counter is an EF concurrency token, unique index `(UserId, Number)` as backstop. Assigned only at finalization — never reused. Don't refactor back to MAX or COUNT.
 - **CORS via configuration.** `Cors:AllowedOrigins` array in appsettings, env override `Cors__AllowedOrigins__0` in prod. Optional preview-deploy origins via `Cors:PreviewOriginSuffix` (`SetIsOriginAllowed`).
 - **Migrations are append-only.** Never edit a committed migration. Add a new one.
+- **One error shape.** Every error response is JSON `{ "error": "<sentence or stable code>" }` — never problem
+  details, never an empty body. Throw the domain exceptions (`AppExceptions.cs`) or return `new { error = … }`;
+  body-less results (`Unauthorized()`, 404 for unknown routes, 401/403 from auth, 415) get their body from
+  `ErrorResponses.UseErrorResponses`, the 429 from the limiter's `OnRejected`. Validation/binding 400s are
+  `{ error: "validation_failed", errors: { <camelCase field>: [messages] } }`. Unhandled exceptions become a generic
+  500 — never put exception text into a response. Existing `error` strings are matched by the frontend: don't rename.
 - **Tests stay green.** PR doesn't ship if `dotnet test` is red.
 
 ---
