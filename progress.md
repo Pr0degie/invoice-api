@@ -1,5 +1,25 @@
 # Progress
 
+## Einheitliche Fehlerform lokal nachgezogen, DB-Port 5433 (2026-12-08)
+
+- **Lokales Image**: main auf 804b8b6 (einheitliche Fehlerform). Das lokale
+  api-Image war zwei Monate alt und wurde neu gebaut
+  (`docker compose up -d --build`); `GET /health` 200, Swagger zeigt jetzt
+  `ErrorResponse`. Das Frontend hat daraus seine Typen neu generiert
+  (invoiceflow 3133e9d).
+- **DB lokal auf Port 5433**: `docker-compose.override.yml` (gitignored, nicht
+  committet) mappt die DB auf Host-Port 5433
+  (`services: { db: { ports: !override ["5433:5432"] } }`), weil die Postgres
+  eines anderen Projekts 5432 belegt.
+- **Lücke im Swagger, nicht behoben**: Validierungs-400 liefern
+  `{ error: "validation_failed", errors: { feld: [meldungen] } }`, das
+  `ErrorResponse`-Schema kennt nur `error` — das Frontend hat für `errors`
+  keinen generierten Typ.
+- **GitHub**: Branches `chore/quality-sweep` und `fix/uniform-error-shape`
+  gelöscht (vollständig in main); bei PR #7 und #8 den generierten Footer aus
+  der Beschreibung entfernt.
+- **Tests: 342 grün.**
+
 ## Deploy-Readiness: Storno-Race, Demo-Account, DB-Start (2026-10-04)
 
 - **Storno-Doppelklick**: `CancelAsync` prüft den Status, zwei gleichzeitige
