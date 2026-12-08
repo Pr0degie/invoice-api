@@ -50,7 +50,7 @@ jobs:
         run: dotnet restore
 
       # `dotnet list package --vulnerable` exits 0 even when it finds
-      # vulnerabilities (SDK 8.x), so we grep the output and fail explicitly.
+      # vulnerabilities, so we grep the output and fail explicitly.
       - name: Scan for vulnerable packages (fails on findings)
         run: |
           dotnet list package --vulnerable --include-transitive 2>&1 | tee vulnerable-packages.txt
