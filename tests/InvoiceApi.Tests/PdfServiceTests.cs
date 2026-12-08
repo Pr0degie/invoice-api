@@ -137,6 +137,37 @@ public class PdfServiceTests
     private const double Tolerance = 0.01; // mm — float rounding between QuestPDF and PdfPig
 
     // Words of one page with their box in mm, measured from the top-left corner.
+    [Fact]
+    public void Generate_ShouldPrintFractionalQuantitiesInFull()
+    {
+        // 0.125 h × 80 € = 10 €. Printed as "0,13" the row would not add up.
+        var invoice = NewInvoice(["Kurzberatung"]);
+        invoice.LineItems[0].Quantity = 0.125m;
+        invoice.LineItems[0].UnitPrice = 80m;
+
+        var pages = ReadPages(_sut.Generate(invoice, NewUser()));
+
+        pages[0].Should().Contain("0,125");
+    }
+
+    [Theory]
+    [InlineData("0.19", "19")]
+    [InlineData("0.081", "8,1")]
+    public void Generate_ShouldPrintTheTaxRateWithItsDecimals(string rate, string expected)
+    {
+        var invoice = NewInvoice(["Beratung"]);
+        invoice.TaxRate = decimal.Parse(rate, System.Globalization.CultureInfo.InvariantCulture);
+        var user = NewUser();
+        user.IsSmallBusiness = false;
+
+        var text = string.Concat(ReadPages(_sut.Generate(invoice, user)));
+
+        // Compare without whitespace: de-DE puts a non-breaking space before the
+        // percent sign, and PdfPig does not reliably report spaces.
+        new string(text.Where(c => !char.IsWhiteSpace(c)).ToArray())
+            .Should().Contain($"zzgl.{expected}%USt.");
+    }
+
     private static List<(string Text, double Left, double Top, double Right, double Bottom)> WordsMm(byte[] pdf, int pageNumber)
     {
         using var doc = PdfDocument.Open(pdf);
