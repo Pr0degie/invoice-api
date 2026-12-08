@@ -115,10 +115,8 @@ builder.Services.AddCors(opts =>
         .AllowAnyHeader()
         .AllowAnyMethod()));
 
-builder.Services.AddControllers()
-    .AddJsonOptions(opts =>
-        opts.JsonSerializerOptions.Converters.Add(
-            new System.Text.Json.Serialization.JsonStringEnumConverter()));
+// Controllers incl. JSON settings and the uniform { error } bodies (see ErrorResponses)
+builder.Services.AddApiControllers();
 builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddSwaggerGen(c =>
 {
@@ -184,8 +182,9 @@ app.UseForwardedHeaders();
 
 app.UseSerilogRequestLogging();
 
-// Domain exceptions → status codes with { error } body
-app.UseMiddleware<ExceptionHandlingMiddleware>();
+// Every error leaves as { error }: exceptions → status codes, and a body for
+// statuses the pipeline sets without one (401/403 from auth, unknown routes, …)
+app.UseErrorResponses();
 
 // Security headers — HSTS is handled at the edge (Coolify proxy / CDN)
 app.Use(async (ctx, next) =>

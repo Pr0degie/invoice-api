@@ -13,6 +13,7 @@ namespace InvoiceApi.Controllers;
 [ApiController]
 [Route("api/invoices")]
 [Produces("application/json")]
+[ProducesErrorResponseType(typeof(ErrorResponse))]
 [Authorize]
 [EnableRateLimiting(RateLimiting.ApiUser)]
 public class InvoicesController(

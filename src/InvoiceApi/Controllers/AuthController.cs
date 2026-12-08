@@ -12,6 +12,7 @@ namespace InvoiceApi.Controllers;
 [ApiController]
 [Route("api/auth")]
 [Produces("application/json")]
+[ProducesErrorResponseType(typeof(InvoiceApi.Models.ErrorResponse))]
 public class AuthController(IAuthService authService, AppDbContext db) : ControllerBase
 {
     /// <summary>Register a new user. Sends an e-mail verification link; no session is
