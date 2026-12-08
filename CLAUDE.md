@@ -22,7 +22,8 @@ Deployed via Coolify (Docker) on a Hetzner VPS. Frontend authenticates via crede
   audited (`InvoiceAuditEntries`, append-only), number retained, re-finalize reuses it without touching the sequence.
 - **Line items carry a `Position` column** (zero-based input order). Every read path sorts by it — the PK is a Guid,
   so unsorted `Include`s return arbitrary order.
-- **`GET /api/invoices` returns a flat array.** No pagination. Filter via query params only.
+- **`GET /api/invoices` returns a flat array** — paginated via `?page` (default 1) / `?pageSize` (default 25, max 100),
+  no envelope and no total count. Filter via query params only (`status`, `search`).
 
 ---
 
@@ -120,7 +121,8 @@ These are tracked here so the next agent picks the right one:
 
 - [ ] **Coolify staging deploy** — first production push to the Hetzner VPS. Env-var checklist: `docs/deploy.md`.
 - [ ] **Swagger in Production** — currently disabled. Enable behind a flag (`Swagger:Enabled` config) for portfolio visibility.
-- [ ] **Rate limiting** — currently global. Per-user limits (after auth middleware) would be safer.
+- [ ] **Rate limiting** — per client IP for auth (5/min; refresh/logout 60/min), per user for `/api/invoices` (100/min),
+  see `RateLimiting`. `GET`/`PATCH`/`DELETE /api/auth/me` carry no limiter yet.
 - [ ] **Register reveals registered addresses** — `POST /register` answers 409 on a duplicate e-mail. Needs a
   decision: generic 201 + "you already have an account" mail (changes the contract; needs working SMTP).
 - [ ] **CORS `PreviewOriginSuffix`** — plain `EndsWith` on the host. Unused on Coolify; remove or match a full label.
