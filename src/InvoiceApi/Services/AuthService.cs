@@ -483,6 +483,12 @@ public class AuthService(
             .Where(t => t.UserId == userId)
             .ExecuteDeleteAsync(ct);
 
+        // Pending reset/verification links die with the account — a reset token
+        // requested before the deletion must not be redeemable afterwards.
+        await db.UserTokens
+            .Where(t => t.UserId == userId)
+            .ExecuteDeleteAsync(ct);
+
         // Non-reversible placeholder; GUID keeps the unique email index happy and
         // .invalid (RFC 2606) guarantees the address can never be routed or re-registered.
         user.Email = $"deleted-{Guid.NewGuid():N}@anonym.invalid";

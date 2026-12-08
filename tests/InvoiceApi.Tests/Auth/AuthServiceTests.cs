@@ -605,6 +605,24 @@ public class AuthServiceTests : IDisposable
     }
 
     [Fact]
+    public async Task DeleteAccount_Anonymized_InvalidatesPendingResetLink()
+    {
+        var userId = (await RegisterVerifiedAsync("pending@example.com")).Id;
+        _db.Invoices.Add(MakeInvoice(userId, InvoiceStatus.Finalized, "2026-001"));
+        await _db.SaveChangesAsync();
+
+        await _sut.ForgotPasswordAsync(new ForgotPasswordDto("pending@example.com"));
+        var rawToken = _email.LastToken();
+
+        await _sut.DeleteAccountAsync(userId);
+        _db.ChangeTracker.Clear();
+
+        (await _db.UserTokens.CountAsync(t => t.UserId == userId)).Should().Be(0);
+        var act = () => _sut.ResetPasswordAsync(new ResetPasswordDto(rawToken, "newpassword123"));
+        await act.Should().ThrowAsync<ValidationException>().WithMessage("invalid_or_expired_token");
+    }
+
+    [Fact]
     public async Task DeleteAccount_Anonymized_LoginFailsForOldAndPlaceholderEmail()
     {
         var userId = (await RegisterVerifiedAsync("nologin@example.com", "password123", "User")).Id;
