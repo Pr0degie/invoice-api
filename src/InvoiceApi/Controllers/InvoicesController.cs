@@ -37,8 +37,8 @@ public class InvoicesController(
         [FromQuery] DateTime? to,
         CancellationToken ct)
     {
-        var toDate = to.HasValue ? DateOnly.FromDateTime(to.Value.ToUniversalTime()) : BusinessDate.Today();
-        var fromDate = from.HasValue ? DateOnly.FromDateTime(from.Value.ToUniversalTime()) : BusinessDate.Today().AddYears(-1);
+        var toDate = to.HasValue ? BusinessDate.FromQueryValue(to.Value) : BusinessDate.Today();
+        var fromDate = from.HasValue ? BusinessDate.FromQueryValue(from.Value) : BusinessDate.Today().AddYears(-1);
 
         if (fromDate > toDate)
             return BadRequest(new { error = "'from' must be before or equal to 'to'." });
@@ -72,6 +72,8 @@ public class InvoicesController(
     /// <remarks>
     /// status: Draft | Finalized | Paid | Cancelled | Overdue. "Overdue" is a virtual
     /// filter (Finalized invoices past their due date) — it is not a stored status.
+    /// Returns a flat array without a total count; page is clamped to ≥ 1 and
+    /// pageSize to 1–100 (InvoiceService.ListAsync).
     /// </remarks>
     [HttpGet]
     [ProducesResponseType<List<InvoiceResponse>>(StatusCodes.Status200OK)]
@@ -83,8 +85,6 @@ public class InvoicesController(
         [FromQuery] string? search = null,
         CancellationToken ct = default)
     {
-        pageSize = Math.Clamp(pageSize, 1, 100);
-
         InvoiceStatus? statusFilter = null;
         var overdueOnly = false;
         if (!string.IsNullOrWhiteSpace(status))

@@ -230,6 +230,52 @@ public class InvoiceServiceTests : IDisposable
         result[0].RecipientName.Should().Be("Müller GmbH");
     }
 
+    [Fact]
+    public async Task ListAsync_Pages_AreDisjointAndCoverEverything()
+    {
+        for (var i = 0; i < 5; i++)
+            await _sut.CreateAsync(BuildRequest());
+
+        var first = await _sut.ListAsync(null, false, 1, 2);
+        var second = await _sut.ListAsync(null, false, 2, 2);
+        var third = await _sut.ListAsync(null, false, 3, 2);
+
+        first.Should().HaveCount(2);
+        second.Should().HaveCount(2);
+        third.Should().HaveCount(1);
+        first.Concat(second).Concat(third).Select(i => i.Id).Should().OnlyHaveUniqueItems();
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(-3)]
+    public async Task ListAsync_PageBelowOne_ReturnsTheFirstPage(int page)
+    {
+        await _sut.CreateAsync(BuildRequest());
+        await _sut.CreateAsync(BuildRequest());
+
+        (await _sut.ListAsync(null, false, page, 10)).Should().HaveCount(2);
+    }
+
+    [Fact]
+    public async Task ListAsync_PageFarBeyondTheData_ReturnsEmpty()
+    {
+        await _sut.CreateAsync(BuildRequest());
+
+        // (100_000_000 - 1) * 25 does not fit into int — unclamped, the offset wraps
+        // to a negative number (Postgres: error, InMemory: everything).
+        (await _sut.ListAsync(null, false, 100_000_000, 25)).Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task ListAsync_PageSizeBelowOne_IsClampedToOne()
+    {
+        await _sut.CreateAsync(BuildRequest());
+        await _sut.CreateAsync(BuildRequest());
+
+        (await _sut.ListAsync(null, false, 1, 0)).Should().HaveCount(1);
+    }
+
     // ── Finalize: numbering ─────────────────────────────────────────────────
 
     [Fact]
@@ -900,6 +946,43 @@ public class InvoiceServiceTests : IDisposable
         updated.UpdatedAt.Should().BeAfter(originalCreatedAt);
     }
 
+    // ── Column precision ────────────────────────────────────────────────────
+
+    [Fact]
+    public async Task CreateAsync_RoundsAmountsToColumnScale_BeforeComputingTotals()
+    {
+        // UnitPrice is numeric(18,2): Postgres stores 0.005 as 0.01. The response and
+        // the TotalAmount snapshot must already be computed from that stored value.
+        var result = await _sut.CreateAsync(BuildRequest() with
+        {
+            TaxRate = 0m,
+            LineItems = [new() { Description = "Micro", Quantity = 1000m, UnitPrice = 0.005m, Unit = "piece" }]
+        });
+
+        result.LineItems.Single().UnitPrice.Should().Be(0.01m);
+        result.Total.Should().Be(10.00m);
+        (await _db.Invoices.SingleAsync(i => i.Id == result.Id)).TotalAmount.Should().Be(10.00m);
+    }
+
+    [Fact]
+    public async Task UpdateAsync_RoundsAmountsToColumnScale_BeforeComputingTotals()
+    {
+        var created = await _sut.CreateAsync(BuildRequest());
+
+        // Quantity is numeric(18,4): 1.00005 is stored as 1.0001; TaxRate is numeric(5,4).
+        var updated = await _sut.UpdateAsync(created.Id, BuildRequest() with
+        {
+            TaxRate = 0.190049m,
+            LineItems = [new() { Description = "Fraction", Quantity = 1.00005m, UnitPrice = 100m, Unit = "h" }]
+        });
+
+        updated.LineItems.Single().Quantity.Should().Be(1.0001m);
+        updated.TaxRate.Should().Be(0.19m);
+        updated.Subtotal.Should().Be(100.01m);
+        updated.Total.Should().Be(119.01m);
+        (await _db.Invoices.SingleAsync(i => i.Id == created.Id)).TotalAmount.Should().Be(119.01m);
+    }
+
     // ── Line item order ─────────────────────────────────────────────────────
 
     [Fact]
@@ -1257,6 +1340,53 @@ public class InvoiceServiceTests : IDisposable
         CreatedAt = DateTime.UtcNow,
         UpdatedAt = DateTime.UtcNow,
     };
+
+    [Fact]
+    public async Task CreateAsync_RoundsHalfCentLineTotalsCommercially()
+    {
+        // 2.5 x 0.33 = 0.825 -> 0.83 (banker's rounding would give 0.82)
+        var result = await _sut.CreateAsync(BuildRequest() with
+        {
+            TaxRate = 0m,
+            LineItems = [new() { Description = "Half cent", Quantity = 2.5m, UnitPrice = 0.33m, Unit = "piece" }]
+        });
+
+        result.LineItems.Single().Total.Should().Be(0.83m);
+        result.Total.Should().Be(0.83m);
+        (await _db.Invoices.SingleAsync(i => i.Id == result.Id)).TotalAmount.Should().Be(0.83m);
+    }
+
+    [Fact]
+    public async Task CreateAsync_RoundsHalfCentTaxCommercially()
+    {
+        // 107.50 x 19 % = 20.425 -> 20.43 (banker's rounding would give 20.42)
+        var result = await _sut.CreateAsync(BuildRequest() with
+        {
+            TaxRate = 0.19m,
+            LineItems = [new() { Description = "Net 107.50", Quantity = 1m, UnitPrice = 107.50m, Unit = "flat" }]
+        });
+
+        result.Subtotal.Should().Be(107.50m);
+        result.TaxAmount.Should().Be(20.43m);
+        result.Total.Should().Be(127.93m);
+        (await _db.Invoices.SingleAsync(i => i.Id == result.Id)).TotalAmount.Should().Be(127.93m);
+    }
+
+    [Fact]
+    public async Task UpdateAsync_RoundsHalfCentTaxCommercially()
+    {
+        var created = await _sut.CreateAsync(BuildRequest());
+
+        var updated = await _sut.UpdateAsync(created.Id, BuildRequest() with
+        {
+            TaxRate = 0.19m,
+            LineItems = [new() { Description = "Net 107.50", Quantity = 1m, UnitPrice = 107.50m, Unit = "flat" }]
+        });
+
+        updated.TaxAmount.Should().Be(20.43m);
+        updated.Total.Should().Be(127.93m);
+        (await _db.Invoices.SingleAsync(i => i.Id == created.Id)).TotalAmount.Should().Be(127.93m);
+    }
 
     private static CreateInvoiceRequest BuildRequest() => new()
     {

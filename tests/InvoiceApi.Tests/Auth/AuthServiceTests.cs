@@ -105,6 +105,36 @@ public class AuthServiceTests : IDisposable
     }
 
     [Fact]
+    public async Task Register_ShouldTrimSurroundingWhitespaceFromEmail()
+    {
+        await _sut.RegisterAsync(new RegisterDto("  padded@example.com ", "password123", "User"));
+
+        (await _db.Users.AnyAsync(u => u.Email == "padded@example.com")).Should().BeTrue();
+        _email.Last.To.Should().Be("padded@example.com");
+    }
+
+    [Fact]
+    public async Task Register_SameAddressWithSurroundingWhitespace_IsADuplicate()
+    {
+        await _sut.RegisterAsync(new RegisterDto("twice@example.com", "password123", "User 1"));
+
+        var act = () => _sut.RegisterAsync(new RegisterDto(" twice@example.com ", "password123", "User 2"));
+
+        await act.Should().ThrowAsync<ValidationException>()
+            .WithMessage("*Email already in use*");
+    }
+
+    [Fact]
+    public async Task Login_ShouldIgnoreSurroundingWhitespaceInEmail()
+    {
+        await RegisterVerifiedAsync("spaces@example.com");
+
+        var result = await _sut.LoginAsync(new LoginDto(" spaces@example.com ", "password123"));
+
+        result.Token.Should().NotBeNullOrEmpty();
+    }
+
+    [Fact]
     public async Task Login_WithValidVerifiedCredentials_ShouldReturnTokens()
     {
         await RegisterVerifiedAsync("login@example.com", "mypassword");
@@ -399,6 +429,28 @@ public class AuthServiceTests : IDisposable
     }
 
     [Fact]
+    public async Task UpdateProfile_WhitespaceOnlyName_IsRejected_AndKeepsTheName()
+    {
+        var user = await RegisterVerifiedAsync("blank@example.com", name: "Original Name");
+
+        var act = () => _sut.UpdateProfileAsync(user.Id, new UpdateProfileDto("   ", null, null));
+
+        await act.Should().ThrowAsync<ValidationException>();
+        _db.ChangeTracker.Clear();
+        (await _db.Users.FindAsync(user.Id))!.Name.Should().Be("Original Name");
+    }
+
+    [Fact]
+    public async Task UpdateProfile_ShouldTrimName()
+    {
+        var user = await RegisterVerifiedAsync("trim@example.com");
+
+        var result = await _sut.UpdateProfileAsync(user.Id, new UpdateProfileDto("  New Name ", null, null));
+
+        result.Name.Should().Be("New Name");
+    }
+
+    [Fact]
     public async Task UpdateProfile_ShouldUpdateUpdatedAt()
     {
         var user = await RegisterVerifiedAsync("updated@example.com");
@@ -550,6 +602,24 @@ public class AuthServiceTests : IDisposable
         // Unnumbered draft is gone, sessions are dead.
         (await _db.Invoices.AnyAsync(i => i.Id == draft.Id)).Should().BeFalse();
         (await _db.RefreshTokens.CountAsync(t => t.UserId == userId)).Should().Be(0);
+    }
+
+    [Fact]
+    public async Task DeleteAccount_Anonymized_InvalidatesPendingResetLink()
+    {
+        var userId = (await RegisterVerifiedAsync("pending@example.com")).Id;
+        _db.Invoices.Add(MakeInvoice(userId, InvoiceStatus.Finalized, "2026-001"));
+        await _db.SaveChangesAsync();
+
+        await _sut.ForgotPasswordAsync(new ForgotPasswordDto("pending@example.com"));
+        var rawToken = _email.LastToken();
+
+        await _sut.DeleteAccountAsync(userId);
+        _db.ChangeTracker.Clear();
+
+        (await _db.UserTokens.CountAsync(t => t.UserId == userId)).Should().Be(0);
+        var act = () => _sut.ResetPasswordAsync(new ResetPasswordDto(rawToken, "newpassword123"));
+        await act.Should().ThrowAsync<ValidationException>().WithMessage("invalid_or_expired_token");
     }
 
     [Fact]

@@ -236,7 +236,8 @@ public class PdfService : IPdfService
                     {
                         cell(0).Text($"{index + 1}").FontColor(MutedColor);
                         cell(1).Text(item.Description);
-                        cell(2).AlignRight().Text(quantity.ToString("0.##", De));
+                        // Up to four decimals — the scale Quantity is stored and calculated with.
+                        cell(2).AlignRight().Text(quantity.ToString("0.####", De));
                         cell(3).Text(UnitLabel(unit)).FontColor(MutedColor);
                         cell(4).AlignRight().Text(Amount(unitPrice, invoice.Currency));
                         cell(5).AlignRight().Text(Amount(item.Total, invoice.Currency));
@@ -288,7 +289,7 @@ public class PdfService : IPdfService
 
             // totals — § 19: no VAT line at all, total = net
             var net = invoice.Subtotal;
-            var vat = Math.Round(net * taxRate, 2);
+            var vat = Money.Round(net * taxRate);
 
             end.Item().AlignRight().Column(totals =>
             {
@@ -297,7 +298,7 @@ public class PdfService : IPdfService
                 if (!smallBusiness)
                 {
                     TotalRow(totals, "Nettobetrag", Amount(net, invoice.Currency));
-                    TotalRow(totals, $"zzgl. {taxRate.ToString("P0", De)} USt.", Amount(vat, invoice.Currency));
+                    TotalRow(totals, $"zzgl. {Percent(taxRate)} USt.", Amount(vat, invoice.Currency));
                 }
 
                 totals.Item().LineHorizontal(1).LineColor(PrimaryColor);
@@ -441,6 +442,18 @@ public class PdfService : IPdfService
     };
 
     private static string Date(DateOnly d) => d.ToString("dd.MM.yyyy", De);
+
+    // "P0" alone prints a fractional rate (8.1 %) as a whole number while the
+    // amounts are calculated with the exact rate. TaxRate has four decimals, so a
+    // percentage never needs more than two.
+    private static string Percent(decimal rate)
+    {
+        var percent = rate * 100m;
+        var format = percent == Math.Round(percent, 0) ? "P0"
+            : percent == Math.Round(percent, 1) ? "P1"
+            : "P2";
+        return rate.ToString(format, De);
+    }
 
     private static string Amount(decimal amount, string currency)
         => currency == "EUR"

@@ -25,6 +25,11 @@ public class InvoiceService(AppDbContext db, ICurrentUserService currentUser, IP
     // as a backstop, the unique (UserId, Number) index — losers retry with a fresh number.
     private const int MaxNumberingAttempts = 5;
 
+    // Largest page a list request may ask for. MaxPage keeps (page - 1) * pageSize
+    // inside int for every allowed page size.
+    public const int MaxPageSize = 100;
+    private const int MaxPage = int.MaxValue / MaxPageSize;
+
     private DateOnly Today() => BusinessDate.Today(clock);
 
     public async Task<InvoiceResponse> CreateAsync(CreateInvoiceRequest req, CancellationToken ct = default)
@@ -34,17 +39,10 @@ public class InvoiceService(AppDbContext db, ICurrentUserService currentUser, IP
 
         ValidateServiceDates(req);
 
-        var lineItems = req.LineItems.Select((li, index) => new LineItem
-        {
-            Description = li.Description,
-            Quantity = li.Quantity,
-            UnitPrice = li.UnitPrice,
-            Unit = li.Unit,
-            Position = index,
-            DisplayMode = li.DisplayMode
-        }).ToList();
+        var lineItems = req.LineItems.Select((li, index) => ToLineItem(li, index)).ToList();
 
         var subtotal = lineItems.Sum(li => li.Total);
+        var taxRate = RoundToScale(req.TaxRate, TaxRateScale);
         var invoice = new Invoice
         {
             UserId = userId,
@@ -65,11 +63,11 @@ public class InvoiceService(AppDbContext db, ICurrentUserService currentUser, IP
             ServiceDate = req.ServiceDate,
             ServicePeriodStart = req.ServicePeriodStart,
             ServicePeriodEnd = req.ServicePeriodEnd,
-            TaxRate = req.TaxRate,
+            TaxRate = taxRate,
             Currency = req.Currency.ToUpperInvariant(),
             Notes = req.Notes,
             LineItems = lineItems,
-            TotalAmount = subtotal + Math.Round(subtotal * req.TaxRate, 2)
+            TotalAmount = subtotal + Money.Round(subtotal * taxRate)
         };
 
         db.Invoices.Add(invoice);
@@ -100,6 +98,13 @@ public class InvoiceService(AppDbContext db, ICurrentUserService currentUser, IP
     public async Task<List<InvoiceResponse>> ListAsync(InvoiceStatus? status, bool overdueOnly, int page, int pageSize, string? search = null, CancellationToken ct = default)
     {
         var userId = currentUser.CurrentUserId;
+
+        // Normalised here, not in the controller: page < 1 would become a negative
+        // OFFSET (Postgres rejects it → 500), and a huge page overflows the offset
+        // into a negative value as well.
+        pageSize = Math.Clamp(pageSize, 1, MaxPageSize);
+        page = Math.Clamp(page, 1, MaxPage);
+
         var query = db.Invoices.Include(i => i.LineItems.OrderBy(li => li.Position)).Where(i => i.UserId == userId);
 
         if (status.HasValue)
@@ -123,6 +128,9 @@ public class InvoiceService(AppDbContext db, ICurrentUserService currentUser, IP
 
         return await query
             .OrderByDescending(i => i.CreatedAt)
+            // Tie-breaker: without a total order, rows sharing a CreatedAt could
+            // repeat or go missing between two pages.
+            .ThenByDescending(i => i.Id)
             .Skip((page - 1) * pageSize)
             .Take(pageSize)
             .Select(i => i.ToResponse(null))
@@ -160,7 +168,7 @@ public class InvoiceService(AppDbContext db, ICurrentUserService currentUser, IP
         invoice.ServicePeriodStart = req.ServicePeriodStart;
         invoice.ServicePeriodEnd = req.ServicePeriodEnd;
         invoice.Currency = req.Currency.ToUpperInvariant();
-        invoice.TaxRate = req.TaxRate;
+        invoice.TaxRate = RoundToScale(req.TaxRate, TaxRateScale);
         invoice.Notes = req.Notes;
         invoice.UpdatedAt = DateTimeOffset.UtcNow;
 
@@ -168,20 +176,16 @@ public class InvoiceService(AppDbContext db, ICurrentUserService currentUser, IP
         var old = await db.LineItems.Where(li => li.InvoiceId == id).ToListAsync(ct);
         db.LineItems.RemoveRange(old);
 
-        var newItems = req.LineItems.Select((li, index) => new LineItem
+        var newItems = req.LineItems.Select((li, index) =>
         {
-            InvoiceId = id,
-            Description = li.Description,
-            Quantity = li.Quantity,
-            Unit = li.Unit,
-            UnitPrice = li.UnitPrice,
-            Position = index,
-            DisplayMode = li.DisplayMode
+            var item = ToLineItem(li, index);
+            item.InvoiceId = id;
+            return item;
         }).ToList();
         db.LineItems.AddRange(newItems);
 
         var subtotal = newItems.Sum(li => li.Total);
-        invoice.TotalAmount = subtotal + Math.Round(subtotal * invoice.TaxRate, 2);
+        invoice.TotalAmount = subtotal + Money.Round(subtotal * invoice.TaxRate);
 
         await db.SaveChangesAsync(ct);
 
@@ -424,6 +428,29 @@ public class InvoiceService(AppDbContext db, ICurrentUserService currentUser, IP
     }
 
     // ---
+
+    // Scales of the numeric columns (see AppDbContext): Quantity numeric(18,4),
+    // UnitPrice numeric(18,2), TaxRate numeric(5,4).
+    private const int QuantityScale = 4;
+    private const int UnitPriceScale = 2;
+    private const int TaxRateScale = 4;
+
+    // Amounts are normalised to their column scale before anything is computed
+    // from them. Postgres rounds on write (half away from zero) — without this the
+    // create/update response and the TotalAmount snapshot are calculated from
+    // other values than every later read of the same invoice.
+    private static decimal RoundToScale(decimal value, int scale)
+        => Math.Round(value, scale, MidpointRounding.AwayFromZero);
+
+    private static LineItem ToLineItem(CreateLineItemRequest li, int index) => new()
+    {
+        Description = li.Description,
+        Quantity = RoundToScale(li.Quantity, QuantityScale),
+        UnitPrice = RoundToScale(li.UnitPrice, UnitPriceScale),
+        Unit = li.Unit,
+        Position = index,
+        DisplayMode = li.DisplayMode
+    };
 
     private static void ValidateServiceDates(CreateInvoiceRequest req)
     {

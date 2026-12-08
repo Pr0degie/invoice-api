@@ -53,6 +53,9 @@ public record CreateLineItemRequest
     [MaxLength(20)] public string Unit { get; init; } = "h";
 
     // Display-only: FlatRate renders the position as 1 × pauschal × line total.
+    // EnumDataType: the JSON converter also accepts bare integers, so without it an
+    // undefined value (e.g. 7) would be stored and echoed back as a number.
+    [EnumDataType(typeof(LineItemDisplayMode))]
     public LineItemDisplayMode DisplayMode { get; init; } = LineItemDisplayMode.AsEntered;
 }
 

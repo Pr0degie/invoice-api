@@ -15,4 +15,14 @@ public static class BusinessDate
 
     public static DateOnly FromUtc(DateTimeOffset utc) =>
         DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(utc, Zone).DateTime);
+
+    /// <summary>
+    /// Calendar day of a date query parameter (<c>?from=</c> / <c>?to=</c>). A plain date
+    /// ("2026-12-08") binds as <see cref="DateTimeKind.Unspecified"/> and is the day
+    /// the client means — taken as-is. <c>ToUniversalTime()</c> would read it as
+    /// server-local time and, on a host east of UTC, slip to the day before. Values
+    /// that carry an offset ("…Z", "…+01:00") keep their UTC day.
+    /// </summary>
+    public static DateOnly FromQueryValue(DateTime value) =>
+        DateOnly.FromDateTime(value.Kind == DateTimeKind.Unspecified ? value : value.ToUniversalTime());
 }

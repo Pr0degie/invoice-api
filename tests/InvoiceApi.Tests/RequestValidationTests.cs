@@ -117,6 +117,14 @@ public class RequestValidationTests
     }
 
     [Fact]
+    public void LineItem_UndefinedDisplayMode_IsRejected()
+    {
+        // System.Text.Json accepts bare integers for enums, so 7 would deserialize fine
+        InvalidMembers(LineItem() with { DisplayMode = (LineItemDisplayMode)7 })
+            .Should().Contain(nameof(CreateLineItemRequest.DisplayMode));
+    }
+
+    [Fact]
     public void Register_NameOrEmailOverLimit_IsRejected()
     {
         var dto = new RegisterDto(new string('a', 245) + "@example.com", "Password123!", new string('a', 201));
