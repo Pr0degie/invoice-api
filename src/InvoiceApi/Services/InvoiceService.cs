@@ -39,17 +39,10 @@ public class InvoiceService(AppDbContext db, ICurrentUserService currentUser, IP
 
         ValidateServiceDates(req);
 
-        var lineItems = req.LineItems.Select((li, index) => new LineItem
-        {
-            Description = li.Description,
-            Quantity = li.Quantity,
-            UnitPrice = li.UnitPrice,
-            Unit = li.Unit,
-            Position = index,
-            DisplayMode = li.DisplayMode
-        }).ToList();
+        var lineItems = req.LineItems.Select((li, index) => ToLineItem(li, index)).ToList();
 
         var subtotal = lineItems.Sum(li => li.Total);
+        var taxRate = RoundToScale(req.TaxRate, TaxRateScale);
         var invoice = new Invoice
         {
             UserId = userId,
@@ -70,11 +63,11 @@ public class InvoiceService(AppDbContext db, ICurrentUserService currentUser, IP
             ServiceDate = req.ServiceDate,
             ServicePeriodStart = req.ServicePeriodStart,
             ServicePeriodEnd = req.ServicePeriodEnd,
-            TaxRate = req.TaxRate,
+            TaxRate = taxRate,
             Currency = req.Currency.ToUpperInvariant(),
             Notes = req.Notes,
             LineItems = lineItems,
-            TotalAmount = subtotal + Math.Round(subtotal * req.TaxRate, 2)
+            TotalAmount = subtotal + Math.Round(subtotal * taxRate, 2)
         };
 
         db.Invoices.Add(invoice);
@@ -175,7 +168,7 @@ public class InvoiceService(AppDbContext db, ICurrentUserService currentUser, IP
         invoice.ServicePeriodStart = req.ServicePeriodStart;
         invoice.ServicePeriodEnd = req.ServicePeriodEnd;
         invoice.Currency = req.Currency.ToUpperInvariant();
-        invoice.TaxRate = req.TaxRate;
+        invoice.TaxRate = RoundToScale(req.TaxRate, TaxRateScale);
         invoice.Notes = req.Notes;
         invoice.UpdatedAt = DateTimeOffset.UtcNow;
 
@@ -183,15 +176,11 @@ public class InvoiceService(AppDbContext db, ICurrentUserService currentUser, IP
         var old = await db.LineItems.Where(li => li.InvoiceId == id).ToListAsync(ct);
         db.LineItems.RemoveRange(old);
 
-        var newItems = req.LineItems.Select((li, index) => new LineItem
+        var newItems = req.LineItems.Select((li, index) =>
         {
-            InvoiceId = id,
-            Description = li.Description,
-            Quantity = li.Quantity,
-            Unit = li.Unit,
-            UnitPrice = li.UnitPrice,
-            Position = index,
-            DisplayMode = li.DisplayMode
+            var item = ToLineItem(li, index);
+            item.InvoiceId = id;
+            return item;
         }).ToList();
         db.LineItems.AddRange(newItems);
 
@@ -439,6 +428,29 @@ public class InvoiceService(AppDbContext db, ICurrentUserService currentUser, IP
     }
 
     // ---
+
+    // Scales of the numeric columns (see AppDbContext): Quantity numeric(18,4),
+    // UnitPrice numeric(18,2), TaxRate numeric(5,4).
+    private const int QuantityScale = 4;
+    private const int UnitPriceScale = 2;
+    private const int TaxRateScale = 4;
+
+    // Amounts are normalised to their column scale before anything is computed
+    // from them. Postgres rounds on write (half away from zero) — without this the
+    // create/update response and the TotalAmount snapshot are calculated from
+    // other values than every later read of the same invoice.
+    private static decimal RoundToScale(decimal value, int scale)
+        => Math.Round(value, scale, MidpointRounding.AwayFromZero);
+
+    private static LineItem ToLineItem(CreateLineItemRequest li, int index) => new()
+    {
+        Description = li.Description,
+        Quantity = RoundToScale(li.Quantity, QuantityScale),
+        UnitPrice = RoundToScale(li.UnitPrice, UnitPriceScale),
+        Unit = li.Unit,
+        Position = index,
+        DisplayMode = li.DisplayMode
+    };
 
     private static void ValidateServiceDates(CreateInvoiceRequest req)
     {

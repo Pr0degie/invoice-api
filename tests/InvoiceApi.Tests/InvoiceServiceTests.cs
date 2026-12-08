@@ -946,6 +946,43 @@ public class InvoiceServiceTests : IDisposable
         updated.UpdatedAt.Should().BeAfter(originalCreatedAt);
     }
 
+    // ── Column precision ────────────────────────────────────────────────────
+
+    [Fact]
+    public async Task CreateAsync_RoundsAmountsToColumnScale_BeforeComputingTotals()
+    {
+        // UnitPrice is numeric(18,2): Postgres stores 0.005 as 0.01. The response and
+        // the TotalAmount snapshot must already be computed from that stored value.
+        var result = await _sut.CreateAsync(BuildRequest() with
+        {
+            TaxRate = 0m,
+            LineItems = [new() { Description = "Micro", Quantity = 1000m, UnitPrice = 0.005m, Unit = "piece" }]
+        });
+
+        result.LineItems.Single().UnitPrice.Should().Be(0.01m);
+        result.Total.Should().Be(10.00m);
+        (await _db.Invoices.SingleAsync(i => i.Id == result.Id)).TotalAmount.Should().Be(10.00m);
+    }
+
+    [Fact]
+    public async Task UpdateAsync_RoundsAmountsToColumnScale_BeforeComputingTotals()
+    {
+        var created = await _sut.CreateAsync(BuildRequest());
+
+        // Quantity is numeric(18,4): 1.00005 is stored as 1.0001; TaxRate is numeric(5,4).
+        var updated = await _sut.UpdateAsync(created.Id, BuildRequest() with
+        {
+            TaxRate = 0.190049m,
+            LineItems = [new() { Description = "Fraction", Quantity = 1.00005m, UnitPrice = 100m, Unit = "h" }]
+        });
+
+        updated.LineItems.Single().Quantity.Should().Be(1.0001m);
+        updated.TaxRate.Should().Be(0.19m);
+        updated.Subtotal.Should().Be(100.01m);
+        updated.Total.Should().Be(119.01m);
+        (await _db.Invoices.SingleAsync(i => i.Id == created.Id)).TotalAmount.Should().Be(119.01m);
+    }
+
     // ── Line item order ─────────────────────────────────────────────────────
 
     [Fact]
