@@ -429,6 +429,28 @@ public class AuthServiceTests : IDisposable
     }
 
     [Fact]
+    public async Task UpdateProfile_WhitespaceOnlyName_IsRejected_AndKeepsTheName()
+    {
+        var user = await RegisterVerifiedAsync("blank@example.com", name: "Original Name");
+
+        var act = () => _sut.UpdateProfileAsync(user.Id, new UpdateProfileDto("   ", null, null));
+
+        await act.Should().ThrowAsync<ValidationException>();
+        _db.ChangeTracker.Clear();
+        (await _db.Users.FindAsync(user.Id))!.Name.Should().Be("Original Name");
+    }
+
+    [Fact]
+    public async Task UpdateProfile_ShouldTrimName()
+    {
+        var user = await RegisterVerifiedAsync("trim@example.com");
+
+        var result = await _sut.UpdateProfileAsync(user.Id, new UpdateProfileDto("  New Name ", null, null));
+
+        result.Name.Should().Be("New Name");
+    }
+
+    [Fact]
     public async Task UpdateProfile_ShouldUpdateUpdatedAt()
     {
         var user = await RegisterVerifiedAsync("updated@example.com");

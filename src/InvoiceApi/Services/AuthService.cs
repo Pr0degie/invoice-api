@@ -381,7 +381,13 @@ public class AuthService(
         var user = await GetActiveUserAsync(userId, ct);
 
         if (dto.Name is not null)
-            user.Name = dto.Name == "" ? throw new ValidationException("Name cannot be empty.") : dto.Name.Trim();
+        {
+            // Checked after trimming: "   " passes the DTO's MinLength(2) but is no name.
+            var name = dto.Name.Trim();
+            if (name.Length == 0)
+                throw new ValidationException("Name cannot be empty.");
+            user.Name = name;
+        }
 
         if (dto.DefaultSenderName is not null)
             user.DefaultSenderName = dto.DefaultSenderName == "" ? null : dto.DefaultSenderName.Trim();
