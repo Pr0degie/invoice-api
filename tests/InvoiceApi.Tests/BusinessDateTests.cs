@@ -19,4 +19,23 @@ public class BusinessDateTests
 
         BusinessDate.FromUtc(instant).Should().Be(new DateOnly(year, month, day));
     }
+
+    [Fact]
+    public void FromQueryValue_PlainDate_IsTakenAsIs()
+    {
+        // "?to=2026-12-08" binds as Unspecified midnight. Must not depend on the
+        // server's time zone (ToUniversalTime() would shift it on a non-UTC host).
+        var plain = new DateTime(2026, 12, 8, 0, 0, 0, DateTimeKind.Unspecified);
+
+        BusinessDate.FromQueryValue(plain).Should().Be(new DateOnly(2026, 12, 8));
+    }
+
+    [Fact]
+    public void FromQueryValue_ValueWithOffset_KeepsItsUtcDay()
+    {
+        // "?to=2026-12-08T23:30:00Z" arrives as UTC
+        var utc = new DateTime(2026, 12, 8, 23, 30, 0, DateTimeKind.Utc);
+
+        BusinessDate.FromQueryValue(utc).Should().Be(new DateOnly(2026, 12, 8));
+    }
 }
