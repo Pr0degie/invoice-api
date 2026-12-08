@@ -106,3 +106,19 @@ The API aborts the boot with a descriptive `InvalidOperationException` when:
 
 If the container crash-loops in Coolify, read the first log lines — the
 exception message names the exact variable to fix.
+
+## After a deploy — check by hand
+
+Whether Coolify deploys automatically from `main` can't be seen from GitHub: neither repo has a
+webhook or a GitHub deployment (checked 2026-12-08). Look in Coolify instead — the app's
+*Deployments* tab lists a run per pushed commit, or *Auto Deploy* is on in its settings; on GitHub,
+*Settings → Integrations / GitHub Apps* shows a Coolify app with access to the repo.
+
+After every deploy of the frontend or the API, on the live instance:
+
+- [ ] Log in
+- [ ] The invoice list loads
+- [ ] One invoice PDF downloads and opens
+
+Pending since 2026-12-08: invoice-api `804b8b6` (one error shape) and invoiceflow `3133e9d`
+(types regenerated for it) — check both together once they are live.
