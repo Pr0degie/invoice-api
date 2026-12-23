@@ -84,8 +84,6 @@ public class UserToken
     public DateTime CreatedAt { get; set; }
     public DateTime? ConsumedAt { get; set; }
 
-    public bool IsConsumed => ConsumedAt.HasValue;
-
     public Guid UserId { get; set; }
     public User User { get; set; } = null!;
 }

@@ -174,7 +174,6 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
              .WithMany()
              .HasForeignKey(x => x.UserId)
              .OnDelete(DeleteBehavior.Cascade);
-            e.Ignore(x => x.IsConsumed);
         });
     }
 }
