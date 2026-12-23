@@ -34,6 +34,10 @@ status, and re-rendered PDFs from live data on every download.
 - `Number` is `NULL` while Draft ("Entwurf" in the UI). Format after
   finalization: `{year}-{counter:000}` (e.g. `2026-001`), counter resets per
   year, scoped per user.
+- *Update 2026-12-23 (Tobi's decision, audit B-05):* the year is the one of the
+  issue date, and an explicit issue date has to lie in the current year
+  (Europe/Berlin) → 400 otherwise. Before, `0001-01-01` drew the number `1-001`
+  and any earlier year's sequence could still grow.
 - Source of truth is an `InvoiceNumberSequences (UserId, Year, Counter)` table.
   `Counter` doubles as an EF concurrency token: two concurrent finalizations
   conflict on `SaveChanges`, the loser retries with the next number (max 5

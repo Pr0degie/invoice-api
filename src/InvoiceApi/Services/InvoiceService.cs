@@ -242,6 +242,10 @@ public class InvoiceService(AppDbContext db, ICurrentUserService currentUser, IP
 
         if (issueDate > today)
             throw new ValidationException("The issue date must not be in the future.");
+        // The number is drawn from the sequence of the issue date's year — a date in
+        // an earlier year would append to a sequence that is closed.
+        if (issueDate?.Year < today.Year)
+            throw new ValidationException("The issue date must be in the current year.");
 
         var invoice = await db.Invoices
             .Include(i => i.LineItems.OrderBy(li => li.Position))

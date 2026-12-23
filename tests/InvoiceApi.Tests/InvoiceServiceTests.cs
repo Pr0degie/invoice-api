@@ -140,13 +140,13 @@ public class InvoiceServiceTests : IDisposable
     {
         await SeedCompleteUser();
 
-        // Finalized with a back-dated Ausstellungsdatum so the shifted DueDate is past
+        // Finalized 15 days ago, so the DueDate is past by now
         var overdue = await _sut.CreateAsync(BuildRequest() with
         {
             IssueDate = Today.AddDays(-15),
             DueDate = Today.AddDays(-1), // 14-day span
         });
-        await _sut.FinalizeAsync(overdue.Id, issueDate: Today.AddDays(-15));
+        await ServiceFor(_userId, ClockAt(Today.AddDays(-15))).FinalizeAsync(overdue.Id);
 
         var current = await _sut.CreateAsync(BuildRequest() with { DueDate = Today.AddDays(30) });
         await _sut.FinalizeAsync(current.Id);
@@ -302,7 +302,7 @@ public class InvoiceServiceTests : IDisposable
             IssueDate = new DateOnly(year - 1, 12, 1),
             DueDate = new DateOnly(year - 1, 12, 15),
         });
-        var older = await _sut.FinalizeAsync(lastYear.Id, issueDate: new DateOnly(year - 1, 12, 20));
+        var older = await ServiceFor(_userId, ClockAt(new DateOnly(year - 1, 12, 20))).FinalizeAsync(lastYear.Id);
 
         var thisYear = await _sut.CreateAsync(BuildRequest());
         var finalized = await _sut.FinalizeAsync(thisYear.Id);
@@ -575,12 +575,29 @@ public class InvoiceServiceTests : IDisposable
     public async Task FinalizeAsync_ShouldRespectExplicitIssueDate()
     {
         await SeedCompleteUser();
-        var draft = await _sut.CreateAsync(BuildRequest());
-        var explicitDate = Today.AddDays(-3);
+        var sut = ServiceFor(_userId, ClockAt(new DateOnly(2026, 6, 15)));
+        var draft = await sut.CreateAsync(BuildRequest());
+        var firstDayOfTheYear = new DateOnly(2026, 1, 1);
 
-        var finalized = await _sut.FinalizeAsync(draft.Id, issueDate: explicitDate);
+        var finalized = await sut.FinalizeAsync(draft.Id, issueDate: firstDayOfTheYear);
 
-        finalized.IssueDate.Should().Be(explicitDate);
+        finalized.IssueDate.Should().Be(firstDayOfTheYear);
+    }
+
+    [Theory]
+    [InlineData("2025-12-31")]
+    [InlineData("0001-01-01")]
+    public async Task FinalizeAsync_ShouldRejectAnIssueDateBeforeTheCurrentYear(string issueDate)
+    {
+        await SeedCompleteUser();
+        var sut = ServiceFor(_userId, ClockAt(new DateOnly(2026, 1, 2)));
+        var draft = await sut.CreateAsync(BuildRequest());
+
+        var act = () => sut.FinalizeAsync(draft.Id, issueDate: DateOnly.Parse(issueDate));
+
+        (await act.Should().ThrowAsync<ValidationException>())
+            .WithMessage("The issue date must be in the current year.");
+        (await _db.InvoiceNumberSequences.AnyAsync()).Should().BeFalse();
     }
 
     [Fact]
@@ -1334,6 +1351,9 @@ public class InvoiceServiceTests : IDisposable
 
     private InvoiceService ServiceFor(Guid userId, TimeProvider? clock = null)
         => new(_db, new FakeCurrentUserService(userId), new FakePdfService(), new FakeEInvoiceService(), clock);
+
+    private static FixedTimeProvider ClockAt(DateOnly day)
+        => new(new DateTimeOffset(day.ToDateTime(new TimeOnly(12, 0)), TimeSpan.Zero));
 
     private async Task<int> SequenceCounter()
         => (await _db.InvoiceNumberSequences.FindAsync(_userId, Today.Year))?.Counter ?? 0;

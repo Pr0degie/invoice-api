@@ -107,8 +107,8 @@ public class InvoicesController(
     /// Requires a complete sender tax profile (address + Steuernummer or USt-IdNr.)
     /// and a service date/period on the invoice — 409 otherwise. Afterwards the
     /// invoice is immutable; corrections go through Storno + new invoice.
-    /// The optional body sets the Ausstellungsdatum (default: today; future dates
-    /// → 400). The due date shifts to keep the draft's payment-term span.
+    /// The optional body sets the Ausstellungsdatum (default: today; future dates and
+    /// dates before the current year → 400). The due date shifts to keep the draft's payment-term span.
     /// </remarks>
     [HttpPost("{id:guid}/finalize")]
     [ProducesResponseType<InvoiceResponse>(StatusCodes.Status200OK)]
