@@ -251,6 +251,3 @@ static string? ParseDatabaseUrl(string? databaseUrl, bool trustServerCertificate
         return null;
     }
 }
-
-// Expose for integration tests
-public partial class Program { }
