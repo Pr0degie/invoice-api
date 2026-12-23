@@ -22,6 +22,14 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
         b.Entity<Invoice>(e =>
         {
             e.HasKey(x => x.Id);
+            // Every operation checks the status first and saves later. As the
+            // concurrency token the status it was allowed on goes into the WHERE of
+            // the UPDATE/DELETE, so a request that was overtaken in between (double
+            // click on Finalize, edit during a finalization) can't write any more.
+            // Application-managed like InvoiceNumberSequence.Counter: no column,
+            // no stored row changes. Two edits of the same draft both see Draft
+            // and stay last-write-wins.
+            e.Property(x => x.Status).IsConcurrencyToken();
             // Number is null while Draft; unique per user once assigned
             // (Postgres treats NULLs as distinct, so many drafts coexist).
             e.Property(x => x.Number).HasMaxLength(50);

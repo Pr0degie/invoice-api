@@ -116,6 +116,7 @@ namespace InvoiceApi.Migrations
                         .HasColumnType("date");
 
                     b.Property<int>("Status")
+                        .IsConcurrencyToken()
                         .HasColumnType("integer");
 
                     b.Property<decimal>("TaxRate")

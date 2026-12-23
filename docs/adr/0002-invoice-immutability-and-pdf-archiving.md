@@ -40,6 +40,15 @@ status, and re-rendered PDFs from live data on every download.
   attempts). The unique index on `(UserId, Number)` remains as a hard backstop.
   This works identically on Postgres and the EF InMemory test provider —
   `SELECT … FOR UPDATE` would not.
+- *Update 2026-12-23 (Tobi's decision, audit B-02/B-03):* `Invoice.Status` is an
+  EF concurrency token as well. A request that passed its status check but was
+  overtaken before saving (two finalize requests, an edit or delete during a
+  finalization) now gets the 409 the check would have given, instead of
+  renumbering the invoice, changing it after the freeze or ending as a 500. No
+  column and no stored row changes, the migration `InvoiceStatusConcurrencyToken`
+  is empty. Two edits of the same draft both see `Draft` and stay
+  last-write-wins; an edit that commits while a finalization has already read
+  the draft is not caught either.
 - Numbers are never reused; only Drafts (which have no number) can be deleted.
 - Pre-existing invoices keep their legacy `INV-{year}-{NNNN}` numbers — a
   number, once issued, never changes. The formats cannot collide.

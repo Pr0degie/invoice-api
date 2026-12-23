@@ -187,7 +187,7 @@ public class InvoiceService(AppDbContext db, ICurrentUserService currentUser, IP
         var subtotal = newItems.Sum(li => li.Total);
         invoice.TotalAmount = subtotal + Money.Round(subtotal * invoice.TaxRate);
 
-        await db.SaveChangesAsync(ct);
+        await SaveUnlessOvertakenAsync(invoice, _ => new ConflictException("Only draft invoices can be edited."), ct);
 
         invoice.LineItems = newItems;
         return invoice.ToResponse();
@@ -217,9 +217,7 @@ public class InvoiceService(AppDbContext db, ICurrentUserService currentUser, IP
             throw new ConflictException("Cancellation invoices cannot change status.");
 
         if (!AllowedTransitions[invoice.Status].Contains(newStatus))
-            throw new ConflictException(invoice.Status == InvoiceStatus.Draft && newStatus == InvoiceStatus.Finalized
-                ? "Drafts are finalized via POST /api/invoices/{id}/finalize."
-                : $"Cannot change status from {invoice.Status} to {newStatus}.");
+            throw ForbiddenTransition(invoice.Status, newStatus);
 
         invoice.Status = newStatus;
         invoice.UpdatedAt = DateTimeOffset.UtcNow;
@@ -228,9 +226,14 @@ public class InvoiceService(AppDbContext db, ICurrentUserService currentUser, IP
             invoice.PaidAt ??= Today();
         // Paid→Finalized keeps PaidAt so a Paid→Finalized→Paid round trip preserves the original date
 
-        await db.SaveChangesAsync(ct);
+        await SaveUnlessOvertakenAsync(invoice, current => ForbiddenTransition(current, newStatus), ct);
         return invoice.ToResponse();
     }
+
+    private static ConflictException ForbiddenTransition(InvoiceStatus from, InvoiceStatus to) =>
+        new(from == InvoiceStatus.Draft && to == InvoiceStatus.Finalized
+            ? "Drafts are finalized via POST /api/invoices/{id}/finalize."
+            : $"Cannot change status from {from} to {to}.");
 
     public async Task<InvoiceResponse> FinalizeAsync(Guid id, DateOnly? issueDate = null, CancellationToken ct = default)
     {
@@ -246,7 +249,7 @@ public class InvoiceService(AppDbContext db, ICurrentUserService currentUser, IP
             ?? throw new NotFoundException($"Invoice {id} not found.");
 
         if (invoice.Status != InvoiceStatus.Draft)
-            throw new ConflictException("Only draft invoices can be finalized.");
+            throw NotADraft(invoice.Status);
 
         if (invoice.ServiceDate is null && invoice.ServicePeriodStart is null)
             throw new ConflictException("A service date or service period is required to finalize (§ 14 Abs. 4 UStG).");
@@ -283,8 +286,10 @@ public class InvoiceService(AppDbContext db, ICurrentUserService currentUser, IP
         invoice.Status = InvoiceStatus.Finalized;
         invoice.UpdatedAt = DateTimeOffset.UtcNow;
 
-        await AssignNumberAndSaveAsync(invoice, user, ct);
+        await AssignNumberAndSaveAsync(invoice, user, invoice, NotADraft, ct);
         return invoice.ToResponse();
+
+        static Exception NotADraft(InvoiceStatus _) => new ConflictException("Only draft invoices can be finalized.");
     }
 
     // Deliberate, audited exception to invoice immutability (ADR 0003): a finalized
@@ -304,12 +309,8 @@ public class InvoiceService(AppDbContext db, ICurrentUserService currentUser, IP
         if (invoice.Type == InvoiceType.Cancellation)
             throw new ConflictException("Cancellation invoices cannot be reopened.");
 
-        if (invoice.Status == InvoiceStatus.Draft)
-            throw new ValidationException("The invoice is already a draft.");
-
         if (invoice.Status != InvoiceStatus.Finalized)
-            throw new ConflictException(
-                $"Cannot reopen a {invoice.Status} invoice — corrections go through Storno + new invoice.");
+            throw NotReopenable(invoice.Status);
 
         invoice.Status = InvoiceStatus.Draft;
         invoice.UpdatedAt = DateTimeOffset.UtcNow;
@@ -331,8 +332,13 @@ public class InvoiceService(AppDbContext db, ICurrentUserService currentUser, IP
             Note = $"Invoice {invoice.Number} reset to draft for pre-dispatch correction; number retained."
         });
 
-        await db.SaveChangesAsync(ct);
+        await SaveUnlessOvertakenAsync(invoice, NotReopenable, ct);
         return invoice.ToResponse();
+
+        static Exception NotReopenable(InvoiceStatus status) => status == InvoiceStatus.Draft
+            ? new ValidationException("The invoice is already a draft.")
+            : new ConflictException(
+                $"Cannot reopen a {status} invoice — corrections go through Storno + new invoice.");
     }
 
     public async Task<InvoiceResponse> CancelAsync(Guid id, CancellationToken ct = default)
@@ -349,9 +355,7 @@ public class InvoiceService(AppDbContext db, ICurrentUserService currentUser, IP
             throw new ConflictException("A cancellation invoice cannot be cancelled.");
 
         if (invoice.Status != InvoiceStatus.Finalized)
-            throw new ConflictException(invoice.Status == InvoiceStatus.Paid
-                ? "Paid invoices must be set back to Finalized before cancelling."
-                : "Only finalized invoices can be cancelled.");
+            throw NotCancellable(invoice.Status);
 
         var user = await db.Users.FindAsync([userId], ct);
         if (user is null || user.DeletedAt is not null) // anonymized account (ADR 0005) = gone
@@ -401,8 +405,12 @@ public class InvoiceService(AppDbContext db, ICurrentUserService currentUser, IP
         invoice.UpdatedAt = DateTimeOffset.UtcNow;
 
         db.Invoices.Add(storno);
-        await AssignNumberAndSaveAsync(storno, user, ct);
+        await AssignNumberAndSaveAsync(storno, user, invoice, NotCancellable, ct);
         return storno.ToResponse();
+
+        static Exception NotCancellable(InvoiceStatus status) => new ConflictException(status == InvoiceStatus.Paid
+            ? "Paid invoices must be set back to Finalized before cancelling."
+            : "Only finalized invoices can be cancelled.");
     }
 
     public async Task DeleteAsync(Guid id, CancellationToken ct = default)
@@ -424,10 +432,43 @@ public class InvoiceService(AppDbContext db, ICurrentUserService currentUser, IP
                 "This draft was finalized before and keeps its invoice number — it cannot be deleted. Re-finalize it (and cancel via Storno if needed).");
 
         db.Invoices.Remove(invoice);
-        await db.SaveChangesAsync(ct);
+        await SaveUnlessOvertakenAsync(invoice, _ => new ConflictException("Only draft invoices can be deleted."), ct);
     }
 
     // ---
+
+    // Saves a change that was allowed for the status the invoice had when it was
+    // loaded. If another request got there first (Status is the concurrency token),
+    // the caller gets the answer the status check would have given a moment later:
+    // `refuse` builds it from the status that is stored now.
+    private async Task SaveUnlessOvertakenAsync(
+        Invoice invoice, Func<InvoiceStatus, Exception> refuse, CancellationToken ct)
+    {
+        try
+        {
+            await db.SaveChangesAsync(ct);
+        }
+        catch (DbUpdateException)
+        {
+            await ThrowIfOvertakenAsync(invoice, refuse, ct);
+            throw;
+        }
+    }
+
+    // Asks the database instead of reading the exception: which statement of the
+    // batch trips first (the invoice row, a replaced line item, the primary key of
+    // the PDF archive) depends on the order EF sends them in.
+    private async Task ThrowIfOvertakenAsync(
+        Invoice invoice, Func<InvoiceStatus, Exception> refuse, CancellationToken ct)
+    {
+        var entry = db.Entry(invoice);
+        var stored = await entry.GetDatabaseValuesAsync(ct)
+            ?? throw new NotFoundException($"Invoice {invoice.Id} not found.");
+
+        var current = stored.GetValue<InvoiceStatus>(nameof(Invoice.Status));
+        if (current != entry.Property(i => i.Status).OriginalValue)
+            throw refuse(current);
+    }
 
     // Scales of the numeric columns (see AppDbContext): Quantity numeric(18,4),
     // UnitPrice numeric(18,2), TaxRate numeric(5,4).
@@ -517,7 +558,10 @@ public class InvoiceService(AppDbContext db, ICurrentUserService currentUser, IP
     // A re-finalized invoice (reopened via ReopenAsync) already owns its number:
     // it is reused verbatim, the sequence stays untouched, and no retry is needed —
     // the unique (UserId, Number) slot is already ours.
-    private async Task AssignNumberAndSaveAsync(Invoice invoice, User user, CancellationToken ct)
+    // `checkedInvoice` is the one whose status allowed the operation — the invoice
+    // itself, or the original of a Storno; `refuse` as in SaveUnlessOvertakenAsync.
+    private async Task AssignNumberAndSaveAsync(Invoice invoice, User user,
+        Invoice checkedInvoice, Func<InvoiceStatus, Exception> refuse, CancellationToken ct)
     {
         var year = invoice.IssueDate.Year;
         var keepExistingNumber = invoice.Number is not null;
@@ -569,10 +613,18 @@ public class InvoiceService(AppDbContext db, ICurrentUserService currentUser, IP
                 // with the next number would only hit the same index again.
                 throw new ConflictException("This invoice has already been cancelled.");
             }
-            catch (DbUpdateException) when (!keepExistingNumber && attempt < MaxNumberingAttempts)
+            catch (DbUpdateException)
             {
-                // Lost the race (concurrency token or unique index). Drop our stale
-                // view of the sequence row and try again with the next number.
+                // Before the numbering retry: if the invoice itself was finalized or
+                // cancelled meanwhile, another number would not help — it would be
+                // reserved and rejected until the attempts run out as a 500.
+                await ThrowIfOvertakenAsync(checkedInvoice, refuse, ct);
+
+                if (keepExistingNumber || attempt >= MaxNumberingAttempts)
+                    throw;
+
+                // Lost the race for the number (concurrency token or unique index).
+                // Drop our stale view of the sequence row and take the next one.
                 var seqEntry = db.ChangeTracker.Entries<InvoiceNumberSequence>()
                     .FirstOrDefault(e => e.Entity.UserId == invoice.UserId && e.Entity.Year == year);
                 if (seqEntry is not null)
