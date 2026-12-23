@@ -267,6 +267,7 @@ public class InvoiceService(AppDbContext db, ICurrentUserService currentUser, IP
         invoice.RecipientCountryCode = string.IsNullOrWhiteSpace(invoice.RecipientCountryCode)
             ? "DE"
             : invoice.RecipientCountryCode.Trim().ToUpperInvariant();
+        EnsureCountriesKnown(user, invoice);
 
         // Ausstellungsdatum is the finalization date, not the draft's creation date —
         // a stale draft date would become the legal issue date on the archived PDF.
@@ -534,6 +535,19 @@ public class InvoiceService(AppDbContext db, ICurrentUserService currentUser, IP
         if (missing.Count > 0)
             throw new ConflictException(
                 $"Recipient data incomplete for E-Rechnung — missing: {string.Join(", ", missing)}. Add the structured recipient address and email.");
+    }
+
+    // The XRechnung needs ISO country codes. An unrecognised value would end up as
+    // DE there while the PDF prints the text as entered — two archived documents
+    // of the same invoice that disagree.
+    private static void EnsureCountriesKnown(User user, Invoice invoice)
+    {
+        if (!EInvoiceService.IsKnownCountry(user.Country))
+            throw new ConflictException(
+                $"Unknown country in the sender profile: \"{user.Country}\". Use the two-letter ISO code (e.g. FR) in your tax settings.");
+        if (!EInvoiceService.IsKnownCountry(invoice.RecipientCountryCode))
+            throw new ConflictException(
+                $"Unknown recipient country code: \"{invoice.RecipientCountryCode}\". Use the two-letter ISO code (e.g. GB).");
     }
 
     // The persisted free-text RecipientAddress column (used by the PDF and legacy

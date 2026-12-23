@@ -151,31 +151,36 @@ public class EInvoiceService : IEInvoiceService
         _ => QuantityCodes.C62,
     };
 
-    // Free-text / ISO country → CountryCodes; defaults to DE (DACH freelancer focus).
-    private static CountryCodes MapCountry(string? country)
-    {
-        if (string.IsNullOrWhiteSpace(country))
-            return CountryCodes.DE;
+    // Unknown values become DE. Finalization rejects them before it gets here
+    // (IsKnownCountry), so the fallback only applies to a Storno or a legacy
+    // backfill whose sender profile has been changed since.
+    private static CountryCodes MapCountry(string? country) => ParseCountry(country) ?? CountryCodes.DE;
 
-        switch (country.Trim().ToUpperInvariant())
+    /// <summary>Whether the XRechnung can state this country: a two-letter ISO code
+    /// or one of the DACH names the profile's free-text field usually contains.</summary>
+    public static bool IsKnownCountry(string? country) => ParseCountry(country) is not null;
+
+    private static CountryCodes? ParseCountry(string? country)
+    {
+        var value = country?.Trim().ToUpperInvariant() ?? "";
+        switch (value)
         {
-            case "DE":
             case "DEUTSCHLAND":
             case "GERMANY":
                 return CountryCodes.DE;
-            case "AT":
             case "ÖSTERREICH":
             case "OESTERREICH":
             case "AUSTRIA":
                 return CountryCodes.AT;
-            case "CH":
             case "SCHWEIZ":
             case "SWITZERLAND":
                 return CountryCodes.CH;
         }
 
-        return Enum.TryParse<CountryCodes>(country.Trim(), ignoreCase: true, out var parsed)
+        // The length/letter check keeps numbers out: Enum.TryParse accepts "276"
+        return value.Length == 2 && value.All(char.IsAsciiLetter)
+            && Enum.TryParse<CountryCodes>(value, out var parsed)
             ? parsed
-            : CountryCodes.DE;
+            : null;
     }
 }

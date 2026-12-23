@@ -62,6 +62,12 @@ seller contact (BR-DE-2..7). Missing data → 409 naming exactly what's missing.
 `BuyerReference` (BT-10, BR-DE-15) defaults to `"-"` when empty; buyer country
 defaults to `DE`.
 
+*Update 2026-12-23 (Tobi's decision, audit B-04):* only an empty buyer country
+defaults to `DE`. A seller or buyer country the XRechnung cannot state (anything
+but a two-letter ISO code or the German/English name of a DACH country) → 409.
+It used to become `DE` in the XML without an error while the PDF printed the
+text as entered.
+
 ### Seller data from the User profile, buyer data on the invoice
 
 Seller party (name, structured address, USt-IdNr./Steuernummer, IBAN, contact)

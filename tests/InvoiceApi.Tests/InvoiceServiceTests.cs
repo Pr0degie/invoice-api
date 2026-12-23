@@ -460,6 +460,37 @@ public class InvoiceServiceTests : IDisposable
             .Which.Message.Should().Contain("recipient email");
     }
 
+    [Theory]
+    [InlineData("Frankreich", "DE", "*sender profile*Frankreich*")]
+    [InlineData("276", "DE", "*sender profile*276*")]
+    [InlineData("Deutschland", "UK", "*recipient*UK*")]
+    [InlineData("Deutschland", "40", "*recipient*40*")]
+    public async Task FinalizeAsync_ShouldThrowConflict_WhenACountryIsUnknown(
+        string senderCountry, string recipientCountry, string message)
+    {
+        // The XRechnung would state DE while the PDF prints the text as entered
+        await SeedCompleteUser(configure: u => u.Country = senderCountry);
+        var draft = await _sut.CreateAsync(BuildRequest() with { RecipientCountryCode = recipientCountry });
+
+        var act = () => _sut.FinalizeAsync(draft.Id);
+
+        (await act.Should().ThrowAsync<ConflictException>()).WithMessage(message);
+        (await SequenceCounter()).Should().Be(0);
+    }
+
+    [Theory]
+    [InlineData("Österreich", "at")]
+    [InlineData("fr", "CH")]
+    [InlineData(" Switzerland ", null)]
+    public async Task FinalizeAsync_AcceptsCountryNamesOfTheDachRegionAndIsoCodes(
+        string senderCountry, string? recipientCountry)
+    {
+        await SeedCompleteUser(configure: u => u.Country = senderCountry);
+        var draft = await _sut.CreateAsync(BuildRequest() with { RecipientCountryCode = recipientCountry });
+
+        (await _sut.FinalizeAsync(draft.Id)).Status.Should().Be(InvoiceStatus.Finalized);
+    }
+
     // ── Finalize: Kleinunternehmer vs. Regelbesteuerung ─────────────────────
 
     [Fact]
