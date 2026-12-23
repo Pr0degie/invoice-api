@@ -27,8 +27,9 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
             // the UPDATE/DELETE, so a request that was overtaken in between (double
             // click on Finalize, edit during a finalization) can't write any more.
             // Application-managed like InvoiceNumberSequence.Counter: no column,
-            // no stored row changes. Two edits of the same draft both see Draft
-            // and stay last-write-wins.
+            // no stored row changes. Two requests that both see Draft are not told
+            // apart by it — finalize and update lock the row for that
+            // (InvoiceService.LockInvoiceAsync).
             e.Property(x => x.Status).IsConcurrencyToken();
             // Number is null while Draft; unique per user once assigned
             // (Postgres treats NULLs as distinct, so many drafts coexist).

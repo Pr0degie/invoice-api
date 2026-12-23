@@ -54,6 +54,15 @@ status, and re-rendered PDFs from live data on every download.
   is empty. Two edits of the same draft both see `Draft` and stay
   last-write-wins; an edit that commits while a finalization has already read
   the draft is not caught either.
+- *Update 2026-12-23 (Tobi's decision, audit B-10):* finalize and update lock the
+  invoice row (`SELECT … FOR UPDATE`) from before they load it until they commit,
+  so the two wait for each other. An edit that comes during a finalization gets
+  the 409, one that comes first is in the archived PDF/XML, and two edits run one
+  after the other. No migration, no row version. The numbering retry stays as it
+  is and runs inside the same transaction. The lock exists on Postgres only; the
+  test suite (InMemory, SQLite) cannot show it, it was checked with parallel
+  requests against a throwaway Postgres 16. Reopen, cancel, delete and the status
+  PATCH take no lock and rely on the `Status` token.
 - Numbers are never reused; only Drafts (which have no number) can be deleted.
 - Pre-existing invoices keep their legacy `INV-{year}-{NNNN}` numbers — a
   number, once issued, never changes. The formats cannot collide.

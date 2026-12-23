@@ -60,7 +60,7 @@ Health: `GET /health` → 200. Swagger UI: `http://localhost:8080/swagger` (Deve
 - **User-isolation in every query.** `_db.Invoices.Where(i => i.UserId == userId)…`. No exceptions. Code review reject otherwise.
 - **DTOs in, DTOs out.** Never accept or return EF entities directly. Mapping in the service layer.
 - **Computed fields are server-authoritative.** `subtotal`, `taxAmount`, `total` for invoices and `total` for line items are computed in `InvoiceService` — ignore any value the client sends. Every cent amount is rounded with `Money.Round` (commercial, half away from zero) — never bare `Math.Round`, whose default is banker's rounding.
-- **Status transitions are validated.** Only `Draft` invoices may be `PUT` or `DELETE`d (409 otherwise) — and a reopened draft (one that owns a `Number`) may never be deleted, only re-finalized (gap-free numbering). The `PATCH /status` endpoint enforces the legal transition set. `Invoice.Status` is an EF concurrency token: save status-dependent changes through `SaveUnlessOvertakenAsync`, so an overtaken request answers with the same 409 as the check.
+- **Status transitions are validated.** Only `Draft` invoices may be `PUT` or `DELETE`d (409 otherwise) — and a reopened draft (one that owns a `Number`) may never be deleted, only re-finalized (gap-free numbering). The `PATCH /status` endpoint enforces the legal transition set. `Invoice.Status` is an EF concurrency token: save status-dependent changes through `SaveUnlessOvertakenAsync`, so an overtaken request answers with the same 409 as the check. Finalize and update additionally lock the row (`LockInvoiceAsync`, Postgres only — no test in the suite can see it, so check changes there with parallel requests against a throwaway Postgres).
 - **Per-user invoice numbers via `InvoiceNumberSequences`, not MAX/COUNT.** One sequence row per `(UserId, Year)`; the counter is an EF concurrency token, unique index `(UserId, Number)` as backstop. Assigned only at finalization — never reused. Don't refactor back to MAX or COUNT.
 - **CORS via configuration.** `Cors:AllowedOrigins` array in appsettings, env override `Cors__AllowedOrigins__0` in prod. Optional preview-deploy origins via `Cors:PreviewOriginSuffix` (`SetIsOriginAllowed`).
 - **Migrations are append-only.** Never edit a committed migration. Add a new one.
@@ -137,8 +137,6 @@ These are tracked here so the next agent picks the right one:
 - [ ] **XRechnung currency** — `EInvoiceService` always writes EUR while `Currency` is free input (form: EUR/USD/CHF).
   Needs a decision: EUR only, or proper foreign-currency invoices (VAT amount in EUR, BT-6/BT-111).
 - [ ] **Demo data never resets** — the demo account is protected (`demo_account_readonly`), its invoices/profile are not.
-- [ ] **Edit during a finalization** — a `PUT` that commits while finalize is running leaves PDF/XML and live row
-  different (audit 2026-12-23, B-10). Decided 2026-12-23: lock the row during finalize and update. Not built yet.
 - [ ] **Backups** — Coolify scheduled Postgres backups to off-box storage + a documented restore drill (GoBD retention).
 - [ ] **E-mail outbox** — delivery is queued in-process (`IEmailQueue`, no retry/persistence); a crash drops undelivered mail. If transactional/high-value mail is ever added, move to a durable outbox (persist in the triggering DB tx, worker delivers + marks sent, with retry). See ADR 0006 Consequences.
 

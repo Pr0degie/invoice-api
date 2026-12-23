@@ -3,6 +3,7 @@ using InvoiceApi.Data;
 using InvoiceApi.Exceptions;
 using InvoiceApi.Models;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Storage;
 using Npgsql;
 
 namespace InvoiceApi.Services;
@@ -144,6 +145,8 @@ public class InvoiceService(AppDbContext db, ICurrentUserService currentUser, IP
 
         ValidateServiceDates(req);
 
+        await using var rowLock = await LockInvoiceAsync(id, userId, ct);
+
         // Load without Include to avoid navigation-collection proxy conflicts with InMemory provider.
         var invoice = await db.Invoices
             .FirstOrDefaultAsync(i => i.Id == id && i.UserId == userId, ct)
@@ -189,6 +192,8 @@ public class InvoiceService(AppDbContext db, ICurrentUserService currentUser, IP
         invoice.TotalAmount = subtotal + Money.Round(subtotal * invoice.TaxRate);
 
         await SaveUnlessOvertakenAsync(invoice, _ => new ConflictException("Only draft invoices can be edited."), ct);
+        if (rowLock is not null)
+            await rowLock.CommitAsync(ct);
 
         invoice.LineItems = newItems;
         return invoice.ToResponse();
@@ -244,6 +249,10 @@ public class InvoiceService(AppDbContext db, ICurrentUserService currentUser, IP
         if (issueDate > today)
             throw new ValidationException("The issue date must not be in the future.");
 
+        // Held until the commit below: the PDF and the XML are rendered from what is
+        // loaded here, so no edit may change the draft in between.
+        await using var rowLock = await LockInvoiceAsync(id, userId, ct);
+
         var invoice = await db.Invoices
             .Include(i => i.LineItems.OrderBy(li => li.Position))
             .FirstOrDefaultAsync(i => i.Id == id && i.UserId == userId, ct)
@@ -291,6 +300,8 @@ public class InvoiceService(AppDbContext db, ICurrentUserService currentUser, IP
         invoice.UpdatedAt = DateTimeOffset.UtcNow;
 
         await AssignNumberAndSaveAsync(invoice, user, invoice, NotADraft, ct);
+        if (rowLock is not null)
+            await rowLock.CommitAsync(ct);
         return invoice.ToResponse();
 
         static Exception NotADraft(InvoiceStatus _) => new ConflictException("Only draft invoices can be finalized.");
@@ -440,6 +451,34 @@ public class InvoiceService(AppDbContext db, ICurrentUserService currentUser, IP
     }
 
     // ---
+
+    // Finalize and update take the invoice row for themselves, from before they load
+    // it until they commit: whoever comes second waits and then sees the result of
+    // the first (audit B-10). Without a commit, disposing the transaction rolls back.
+    // The lock is a statement of its own on purpose. A query that waited for a row
+    // lock re-reads only the locked row; joined line items would still come from
+    // before the wait. The load that follows runs on a fresh snapshot.
+    // Postgres only: the providers of the test suite (SQLite, InMemory) have no row
+    // locks. There, and against the operations that don't lock, the concurrency
+    // token on Status still decides.
+    private async Task<IDbContextTransaction?> LockInvoiceAsync(Guid id, Guid userId, CancellationToken ct)
+    {
+        if (!db.Database.IsNpgsql())
+            return null;
+
+        var transaction = await db.Database.BeginTransactionAsync(ct);
+        try
+        {
+            await db.Database.ExecuteSqlAsync(
+                $"""SELECT 1 FROM "Invoices" WHERE "Id" = {id} AND "UserId" = {userId} FOR UPDATE""", ct);
+            return transaction;
+        }
+        catch
+        {
+            await transaction.DisposeAsync();
+            throw;
+        }
+    }
 
     // Saves a change that was allowed for the status the invoice had when it was
     // loaded. If another request got there first (Status is the concurrency token),
@@ -596,7 +635,8 @@ public class InvoiceService(AppDbContext db, ICurrentUserService currentUser, IP
 
     // Assigns the next sequential number to a Finalized invoice, renders and stores
     // its PDF, and saves everything in one SaveChanges (one DB transaction). Retries
-    // on sequence-counter races and unique-index violations.
+    // on sequence-counter races and unique-index violations; inside the transaction
+    // of FinalizeAsync, EF's savepoint undoes the failed attempt and keeps the lock.
     // A re-finalized invoice (reopened via ReopenAsync) already owns its number:
     // it is reused verbatim, the sequence stays untouched, and no retry is needed —
     // the unique (UserId, Number) slot is already ours.
