@@ -326,7 +326,7 @@ public class PasswordResetAndVerificationTests : IDisposable
     {
         await _sut.RegisterAsync(new RegisterDto("loc-de-subj@example.com", "password123", "User", "de"));
 
-        _email.Last.Subject.Should().Be("Bestätige deine E-Mail-Adresse");
+        _email.Last.Subject.Should().Be("Bestätigen Sie Ihre E-Mail-Adresse");
     }
 
     [Theory]
@@ -339,7 +339,7 @@ public class PasswordResetAndVerificationTests : IDisposable
         await _sut.RegisterAsync(new RegisterDto("loc-fallback@example.com", "password123", "User", locale));
 
         _email.Last.Body.Should().Contain("https://app.invoiceflow.test/de/verify-email?token=");
-        _email.Last.Subject.Should().Be("Bestätige deine E-Mail-Adresse");
+        _email.Last.Subject.Should().Be("Bestätigen Sie Ihre E-Mail-Adresse");
     }
 
     [Theory]

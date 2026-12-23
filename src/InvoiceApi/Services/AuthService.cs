@@ -107,7 +107,7 @@ public class AuthService(
         QueueVerificationEmail(user, rawToken, NormalizeLocale(dto.Locale));
 
         return new MessageResponseDto(
-            "Registrierung erfolgreich. Bitte bestätige deine E-Mail-Adresse über den zugesandten Link.");
+            "Registrierung erfolgreich. Bitte bestätigen Sie Ihre E-Mail-Adresse über den zugesandten Link.");
     }
 
     public async Task<AuthResponseDto> LoginAsync(LoginDto dto, CancellationToken ct = default)
@@ -338,13 +338,13 @@ public class AuthService(
                 "The link is valid for 24 hours.\n\n" +
                 "If you didn't sign up for InvoiceFlow, you can ignore this email.\n\n" +
                 "Best regards\nYour InvoiceFlow team")
-            : ("Bestätige deine E-Mail-Adresse",
+            : ("Bestätigen Sie Ihre E-Mail-Adresse",
                 $"Hallo {user.Name},\n\n" +
-                "bitte bestätige deine E-Mail-Adresse für InvoiceFlow, indem du den folgenden Link öffnest:\n\n" +
+                "bitte bestätigen Sie Ihre E-Mail-Adresse für InvoiceFlow, indem Sie den folgenden Link öffnen:\n\n" +
                 $"{link}\n\n" +
                 "Der Link ist 24 Stunden gültig.\n\n" +
-                "Wenn du dich nicht bei InvoiceFlow registriert hast, kannst du diese E-Mail ignorieren.\n\n" +
-                "Viele Grüße\nDein InvoiceFlow-Team");
+                "Wenn Sie sich nicht bei InvoiceFlow registriert haben, können Sie diese E-Mail ignorieren.\n\n" +
+                "Viele Grüße\nIhr InvoiceFlow-Team");
         emailQueue.Enqueue(new EmailMessage(user.Email, subject, body));
     }
 
@@ -362,12 +362,12 @@ public class AuthService(
                 "Best regards\nYour InvoiceFlow team")
             : ("Passwort zurücksetzen",
                 $"Hallo {user.Name},\n\n" +
-                "es wurde ein Zurücksetzen deines InvoiceFlow-Passworts angefordert. " +
-                "Öffne den folgenden Link, um ein neues Passwort zu vergeben:\n\n" +
+                "es wurde ein Zurücksetzen Ihres InvoiceFlow-Passworts angefordert. " +
+                "Öffnen Sie den folgenden Link, um ein neues Passwort zu vergeben:\n\n" +
                 $"{link}\n\n" +
                 "Der Link ist 1 Stunde gültig.\n\n" +
-                "Wenn du das nicht warst, ignoriere diese E-Mail — dein Passwort bleibt unverändert.\n\n" +
-                "Viele Grüße\nDein InvoiceFlow-Team");
+                "Wenn Sie das nicht waren, ignorieren Sie diese E-Mail — Ihr Passwort bleibt unverändert.\n\n" +
+                "Viele Grüße\nIhr InvoiceFlow-Team");
         emailQueue.Enqueue(new EmailMessage(user.Email, subject, body));
     }
 
