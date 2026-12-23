@@ -21,6 +21,8 @@ We emit **XRechnung 3.0 (EN 16931, CII syntax) as pure XML** via the
 - QuestPDF (our PDF engine, 2024.3.0) does not produce PDF/A-3, which a hybrid
   container requires. Retrofitting a second PDF pipeline just to embed the XML
   is disproportionate.
+  *Update 2026-12-23:* the project references QuestPDF 2024.12.3 by now
+  (`InvoiceApi.csproj`); the reasoning is unchanged.
 - Plain XRechnung XML is fully compliant on its own. The PDF stays the
   human-readable companion; the XML is the legally binding structured document.
 - A hybrid PDF/A-3 (visual + embedded XML in one file) remains a clean future

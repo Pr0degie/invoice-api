@@ -34,6 +34,10 @@ Reset and verification tokens follow the same hardening as refresh tokens:
   `SaveChanges` — not `ExecuteDelete`, so the InMemory test provider stays
   supported, consistent with `LoginAsync`'s refresh-token housekeeping). Requesting
   a fresh link therefore invalidates the previous one.
+  *Update 2026-12-23:* `LoginAsync` deletes expired refresh tokens with
+  `ExecuteDeleteAsync` by now, and the auth tests run on SQLite because of it.
+  The token sweep still uses `RemoveRange`, so that it commits together with
+  the new token in the caller's `SaveChanges`.
 
 One `UserTokens` table with a `Type` discriminator (`PasswordReset` |
 `EmailVerification`) rather than two tables — identical shape, and lookups already
@@ -92,6 +96,9 @@ via `Email:Smtp*`) and `LogEmailSender` (writes the message + link to the log).
 Selection is by `Email:Provider` — the log-only sender is the default in
 Development and anywhere SMTP isn't explicitly configured. Plain-text, German
 mails; no template framework.
+*Update 2026-12-23:* the mails exist in German and English since Prompt 18c; the
+request's `locale` picks the language, German is the fallback. In Production
+`Email:Provider` has no default, leaving it unset aborts the startup.
 
 **Delivery is decoupled from the request path.** Services enqueue via
 `IEmailQueue` (non-blocking, in-process unbounded `System.Threading.Channels`);
@@ -115,6 +122,8 @@ both: every path just enqueues (or skips) and returns.
   branch. When they land, `forgot-password` and `login` should additionally skip
   accounts flagged deleted so a placeholder address can't be driven — a one-line
   guard, noted here so it isn't missed.
+  *Update 2026-12-23:* ADR 0005 is implemented. `login` skips anonymised
+  accounts; `forgot-password` got the guard with audit finding B-08.
 - The e-mail queue is **in-process, with no retry/backoff or persistence** — an
   unbounded channel drained by a single background worker, right-sized for the
   current auth-flow mail volume. A process crash drops undelivered messages
