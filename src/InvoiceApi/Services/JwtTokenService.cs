@@ -11,7 +11,6 @@ public interface IJwtTokenService
 {
     string GenerateAccessToken(User user);
     string GenerateRefreshToken();
-    ClaimsPrincipal? ValidateToken(string token);
 }
 
 public class JwtTokenService(IConfiguration config) : IJwtTokenService
@@ -48,27 +47,16 @@ public class JwtTokenService(IConfiguration config) : IJwtTokenService
         return Convert.ToBase64String(bytes);
     }
 
-    public ClaimsPrincipal? ValidateToken(string token)
+    /// <summary>What the JwtBearer handler accepts (wired up in <c>Program.cs</c>).</summary>
+    public static TokenValidationParameters ValidationParameters(IConfiguration config) => new()
     {
-        var key = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(config["Jwt:SigningKey"]!));
-
-        try
-        {
-            return new JwtSecurityTokenHandler().ValidateToken(token, new TokenValidationParameters
-            {
-                ValidateIssuer = true,
-                ValidateAudience = true,
-                ValidateLifetime = true,
-                ValidateIssuerSigningKey = true,
-                ValidIssuer = config["Jwt:Issuer"],
-                ValidAudience = config["Jwt:Audience"],
-                IssuerSigningKey = key,
-                ClockSkew = TimeSpan.Zero
-            }, out _);
-        }
-        catch
-        {
-            return null;
-        }
-    }
+        ValidateIssuer = true,
+        ValidateAudience = true,
+        ValidateLifetime = true,
+        ValidateIssuerSigningKey = true,
+        ValidIssuer = config["Jwt:Issuer"],
+        ValidAudience = config["Jwt:Audience"],
+        IssuerSigningKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(config["Jwt:SigningKey"]!)),
+        ClockSkew = TimeSpan.Zero
+    };
 }

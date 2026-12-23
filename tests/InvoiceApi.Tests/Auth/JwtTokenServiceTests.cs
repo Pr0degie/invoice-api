@@ -2,7 +2,9 @@ using FluentAssertions;
 using InvoiceApi.Models;
 using InvoiceApi.Services;
 using Microsoft.Extensions.Configuration;
+using Microsoft.IdentityModel.Tokens;
 using System.IdentityModel.Tokens.Jwt;
+using System.Security.Claims;
 
 namespace InvoiceApi.Tests.Auth;
 
@@ -32,10 +34,9 @@ public class JwtTokenServiceTests
 
         token.Should().NotBeNullOrEmpty();
 
-        var principal = _sut.ValidateToken(token);
-        principal.Should().NotBeNull();
+        var principal = Validate(token, BuildConfig());
 
-        principal!.FindFirst("sub")?.Value.Should().Be(_testUser.Id.ToString());
+        principal.FindFirst("sub")?.Value.Should().Be(_testUser.Id.ToString());
         principal.FindFirst("email")?.Value.Should().Be(_testUser.Email);
         principal.FindFirst("name")?.Value.Should().Be(_testUser.Name);
     }
@@ -55,7 +56,7 @@ public class JwtTokenServiceTests
     }
 
     [Fact]
-    public void ValidateToken_WithExpiredToken_ShouldReturnNull()
+    public void ExpiredToken_IsRejected()
     {
         // Build a service with 0-minute token lifetime
         var shortConfig = new ConfigurationBuilder()
@@ -74,18 +75,18 @@ public class JwtTokenServiceTests
         // Small delay to ensure expiry
         Thread.Sleep(100);
 
-        var principal = shortService.ValidateToken(token);
-        principal.Should().BeNull();
+        var act = () => Validate(token, shortConfig);
+        act.Should().Throw<SecurityTokenExpiredException>();
     }
 
     [Fact]
-    public void ValidateToken_WithTamperedToken_ShouldReturnNull()
+    public void TamperedToken_IsRejected()
     {
         var token = _sut.GenerateAccessToken(_testUser);
         var tampered = token[..^5] + "XXXXX";
 
-        var principal = _sut.ValidateToken(tampered);
-        principal.Should().BeNull();
+        var act = () => Validate(tampered, BuildConfig());
+        act.Should().Throw<SecurityTokenInvalidSignatureException>();
     }
 
     [Fact]
@@ -99,6 +100,11 @@ public class JwtTokenServiceTests
     }
 
     // ---
+
+    // The parameters the API's bearer handler runs with (Program.cs)
+    private static ClaimsPrincipal Validate(string token, IConfiguration config) =>
+        new JwtSecurityTokenHandler { MapInboundClaims = false }
+            .ValidateToken(token, JwtTokenService.ValidationParameters(config), out _);
 
     private static IConfiguration BuildConfig() =>
         new ConfigurationBuilder()

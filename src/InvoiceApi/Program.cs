@@ -1,4 +1,3 @@
-using System.Text;
 using InvoiceApi.Data;
 using InvoiceApi.Middleware;
 using InvoiceApi.Services;
@@ -6,7 +5,6 @@ using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Caching.Memory;
-using Microsoft.IdentityModel.Tokens;
 using Microsoft.OpenApi.Models;
 using QuestPDF.Infrastructure;
 using Serilog;
@@ -67,25 +65,14 @@ builder.Services.Configure<RefreshTokenCleanupOptions>(
 builder.Services.AddHostedService<RefreshTokenCleanupService>();
 
 // JWT auth — key presence/strength is validated at startup below; no fallback here
-var jwtSection = builder.Configuration.GetSection("Jwt");
-var signingKey = builder.Configuration["Jwt:SigningKey"]
-    ?? throw new InvalidOperationException("Jwt:SigningKey is not configured.");
+if (builder.Configuration["Jwt:SigningKey"] is null)
+    throw new InvalidOperationException("Jwt:SigningKey is not configured.");
 
 builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
     .AddJwtBearer(opts =>
     {
         opts.MapInboundClaims = false;
-        opts.TokenValidationParameters = new TokenValidationParameters
-        {
-            ValidateIssuer = true,
-            ValidateAudience = true,
-            ValidateLifetime = true,
-            ValidateIssuerSigningKey = true,
-            ValidIssuer = jwtSection["Issuer"],
-            ValidAudience = jwtSection["Audience"],
-            IssuerSigningKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(signingKey)),
-            ClockSkew = TimeSpan.Zero
-        };
+        opts.TokenValidationParameters = JwtTokenService.ValidationParameters(builder.Configuration);
     });
 
 builder.Services.AddAuthorization();
