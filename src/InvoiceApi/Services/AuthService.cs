@@ -90,7 +90,18 @@ public class AuthService(
 
         db.Users.Add(user);
         var rawToken = await CreateUserTokenAsync(user.Id, UserTokenType.EmailVerification, EmailVerificationTtl, ct);
-        await db.SaveChangesAsync(ct);
+        try
+        {
+            await db.SaveChangesAsync(ct);
+        }
+        catch (DbUpdateException)
+        {
+            // Two registrations of one address at the same time (double submit): both
+            // passed the check above, the unique index refused this one.
+            if (await db.Users.AnyAsync(u => u.Email == normalizedEmail, ct))
+                throw new ValidationException("Email already in use.");
+            throw;
+        }
 
         QueueVerificationEmail(user, rawToken, NormalizeLocale(dto.Locale));
 

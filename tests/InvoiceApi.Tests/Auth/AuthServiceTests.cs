@@ -96,6 +96,40 @@ public class AuthServiceTests : IDisposable
     }
 
     [Fact]
+    public async Task Register_WhenTheSameEmailIsRegisteredMeanwhile_ShouldThrowValidationException()
+    {
+        // Double submit: both requests see a free address, the unique index on
+        // Users.Email refuses the second insert.
+        await using var otherDb = new AppDbContext(
+            new DbContextOptionsBuilder<AppDbContext>().UseSqlite(_connection).Options);
+        var other = new AuthService(otherDb, new BCryptPasswordHasher(), new JwtTokenService(_config), _email, _config,
+            new MemoryCache(new MemoryCacheOptions()));
+        var hasher = new InterceptingPasswordHasher(() =>
+            other.RegisterAsync(new RegisterDto("race@example.com", "password123", "First")));
+        var sut = new AuthService(_db, hasher, new JwtTokenService(_config), _email, _config,
+            new MemoryCache(new MemoryCacheOptions()));
+
+        var act = () => sut.RegisterAsync(new RegisterDto("race@example.com", "password123", "Second"));
+
+        await act.Should().ThrowAsync<ValidationException>()
+            .WithMessage("Email already in use.");
+        (await otherDb.Users.CountAsync()).Should().Be(1);
+        _email.Messages.Should().ContainSingle();
+    }
+
+    // Hashing sits between the duplicate check and the insert
+    private sealed class InterceptingPasswordHasher(Func<Task> meanwhile) : IPasswordHasher
+    {
+        public string Hash(string password)
+        {
+            meanwhile().GetAwaiter().GetResult();
+            return "hash";
+        }
+
+        public bool Verify(string password, string hash) => throw new NotSupportedException();
+    }
+
+    [Fact]
     public async Task Register_ShouldNormalizeEmailToLowercase()
     {
         await _sut.RegisterAsync(new RegisterDto("Upper@Example.COM", "password123", "User"));
