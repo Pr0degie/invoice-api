@@ -210,9 +210,9 @@ public class AuthService(
         {
             // The dominant timing gap — an inline SMTP round-trip on the hit path —
             // is gone now that delivery is queued (both paths just enqueue/skip and
-            // return). This keeps the cheap token-generation work symmetric too, so
-            // neither the body nor the response time discloses whether the address
-            // is registered.
+            // return). This keeps the cheap token-generation work symmetric too.
+            // What remains is the hit path's write to UserTokens — a small timing
+            // difference that is accepted (ADR 0006, update 2026-12-23).
             _ = SecureToken.Generate();
         }
 

@@ -68,6 +68,10 @@ Our baseline is strict anti-enumeration: `login`, `forgot-password`, and
 - **forgot-password / resend-verification** always return `200` with an identical
   generic message and do comparable work on the miss path (a throwaway token
   generation), so neither body nor timing distinguishes hit from miss.
+  *Update 2026-12-23 (Tobi's decision, audit B-07):* the body is identical, the
+  timing is only close. The hit path also reads, replaces and commits a row in
+  `UserTokens`; that database write is a residual difference, not measured and
+  accepted as it is.
 
 The **exception:** an unverified-but-correct login returns **`403` with
 `{ "error": "email_not_verified" }`**, not the generic 401. This is intentional:
