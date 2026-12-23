@@ -699,7 +699,7 @@ public class AuthServiceTests : IDisposable
         await _sut.DeleteAccountAsync(userId);
         _db.ChangeTracker.Clear();
 
-        var controller = new AuthController(_sut, _db)
+        var controller = new AuthController(_sut)
         {
             ControllerContext = new ControllerContext
             {

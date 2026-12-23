@@ -13,6 +13,7 @@ public interface IAuthService
     Task<AuthResponseDto> LoginAsync(LoginDto dto, CancellationToken ct = default);
     Task<AuthResponseDto> RefreshAsync(string refreshToken, CancellationToken ct = default);
     Task RevokeRefreshTokenAsync(string refreshToken, CancellationToken ct = default);
+    Task<UserDto?> FindProfileAsync(Guid userId, CancellationToken ct = default);
     Task<UserDto> UpdateProfileAsync(Guid userId, UpdateProfileDto dto, CancellationToken ct = default);
     Task ChangePasswordAsync(Guid userId, ChangePasswordDto dto, CancellationToken ct = default);
     Task DeleteAccountAsync(Guid userId, CancellationToken ct = default);
@@ -388,6 +389,10 @@ public class AuthService(
         return (entity, rawToken);
     }
 
+    // Null = no live account behind the token; GET /me turns that into its 401.
+    public async Task<UserDto?> FindProfileAsync(Guid userId, CancellationToken ct = default)
+        => await FindActiveUserAsync(userId, ct) is { } user ? ToUserDto(user) : null;
+
     public async Task<UserDto> UpdateProfileAsync(Guid userId, UpdateProfileDto dto, CancellationToken ct = default)
     {
         var user = await GetActiveUserAsync(userId, ct);
@@ -530,12 +535,11 @@ public class AuthService(
 
     // Valid JWT but no live user row = account deleted/anonymized → 401 so the client signs out.
     private async Task<User> GetActiveUserAsync(Guid userId, CancellationToken ct)
-    {
-        var user = await db.Users.FindAsync([userId], ct);
-        if (user is null || user.DeletedAt is not null)
-            throw new UnauthorizedException("User not found.");
-        return user;
-    }
+        => await FindActiveUserAsync(userId, ct) ?? throw new UnauthorizedException("User not found.");
+
+    // DeletedAt set = anonymized account (ADR 0005) — dead, not a zombie profile.
+    private async Task<User?> FindActiveUserAsync(Guid userId, CancellationToken ct)
+        => await db.Users.FindAsync([userId], ct) is { DeletedAt: null } user ? user : null;
 
     // The demo account's password is public, so every visitor shares it: nobody
     // may change the credentials or delete the account. Its invoices and profile

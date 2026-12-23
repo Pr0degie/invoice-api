@@ -1,5 +1,4 @@
 using System.Security.Claims;
-using InvoiceApi.Data;
 using InvoiceApi.Exceptions;
 using InvoiceApi.Models.Dtos;
 using InvoiceApi.Services;
@@ -13,7 +12,7 @@ namespace InvoiceApi.Controllers;
 [Route("api/auth")]
 [Produces("application/json")]
 [ProducesErrorResponseType(typeof(InvoiceApi.Models.ErrorResponse))]
-public class AuthController(IAuthService authService, AppDbContext db) : ControllerBase
+public class AuthController(IAuthService authService) : ControllerBase
 {
     /// <summary>Register a new user. Sends an e-mail verification link; no session is
     /// issued — the account must be verified before it can log in.</summary>
@@ -111,16 +110,7 @@ public class AuthController(IAuthService authService, AppDbContext db) : Control
         if (sub is null || !Guid.TryParse(sub, out var userId))
             return Unauthorized();
 
-        // DeletedAt set = anonymized account (ADR 0005) — dead, not a zombie profile.
-        var user = await db.Users.FindAsync([userId], ct);
-        if (user is null || user.DeletedAt is not null)
-            return Unauthorized();
-
-        return Ok(new UserDto(user.Id, user.Email, user.Name, user.CreatedAt,
-            user.DefaultSenderName, user.DefaultSenderAddress,
-            user.TaxNumber, user.VatId, user.IsSmallBusiness,
-            user.Street, user.PostalCode, user.City, user.Country, user.Phone,
-            user.Iban, user.Bic, user.BankName));
+        return await authService.FindProfileAsync(userId, ct) is { } profile ? Ok(profile) : Unauthorized();
     }
 
     /// <summary>Update name and/or sender defaults for the current user.</summary>
