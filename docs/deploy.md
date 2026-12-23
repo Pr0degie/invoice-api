@@ -23,7 +23,7 @@ One line per variable: what it does, and whether you must set it.
 | `Jwt__SigningKey` | HMAC key for access tokens, **min. 32 characters** — generate with `openssl rand -base64 48`. Startup fails on the placeholder or a short key. |
 | `Email__Provider` | `Smtp` (real delivery) or `Log` (log-only — mails are **not** delivered; demo instances only). Production has no default: leaving it unset aborts startup. |
 | `FRONTEND_BASE_URL` | Public frontend URL used in verify/reset mail links, e.g. `https://app.example.com`. With `Email__Provider=Smtp`, production startup rejects localhost or a missing value. |
-| `ASPNETCORE_ENVIRONMENT` | `Production` — selects `appsettings.Production.json` (JSON logging, seed off, no baked-in mail provider). |
+| `ASPNETCORE_ENVIRONMENT` | `Production` — selects `appsettings.Production.json` (JSON logging incl. one line per request, seed off, no baked-in mail provider). |
 
 ### Required when `Email__Provider=Smtp`
 
