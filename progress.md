@@ -1,5 +1,21 @@
 # Progress
 
+## Audit beider Repos (2026-12-23)
+
+- **Ergebnis:** `docs/audit-2026-12-23.md` (hier) und
+  `../invoiceflow/docs/audit-2026-12-23.md`. Drei Schwerpunkte: Doku gegen
+  Code, Bugs und Security, toter Code. Kein Code geändert, keine Migration,
+  kein Schema, keine Rechnungslogik angefasst — nur Doku-Korrekturen in
+  `CLAUDE.md` und `README.md`.
+- **Wichtigster Befund (B-01):** `main` lässt sich nicht mehr wiederherstellen
+  und bauen: NuGet-Audit meldet `Microsoft.Bcl.Cryptography` 10.0.2
+  (GHSA-jhxf-6qff-p2jg), mit `TreatWarningsAsErrors` ist das `NU1903` als
+  Fehler. Die geplanten CI-Läufe vom 14. und 21.12. sind in allen drei Jobs
+  rot, auch `docker build`. Bis zu einem Pin kann Coolify kein neues Image
+  bauen.
+- **Tests:** in der Audit-Umgebung nicht ausführbar (kein Zugriff auf
+  nuget.org). Gezählt im Quelltext: 342.
+
 ## Einheitliche Fehlerform lokal nachgezogen, DB-Port 5433 (2026-12-08)
 
 - **Lokales Image**: main auf 804b8b6 (einheitliche Fehlerform). Das lokale
