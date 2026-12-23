@@ -1,3 +1,5 @@
+using System.ComponentModel.DataAnnotations;
+
 namespace InvoiceApi.Models;
 
 /// <summary>
@@ -14,4 +16,6 @@ public record ErrorResponse(string Error);
 /// <c>lineItems[0].quantity</c>, a query parameter name, or <c>$</c> for the
 /// body as a whole.
 /// </summary>
-public record ValidationErrorResponse(string Error, IReadOnlyDictionary<string, string[]> Errors);
+public record ValidationErrorResponse(
+    [property: Required] string Error,
+    [property: Required] IReadOnlyDictionary<string, string[]> Errors);
