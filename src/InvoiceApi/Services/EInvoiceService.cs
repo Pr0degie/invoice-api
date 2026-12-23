@@ -28,7 +28,7 @@ public class EInvoiceService : IEInvoiceService
         // Finalized invoices carry an immutable § 19 snapshot; drives 0 % vs regular VAT.
         var smallBusiness = invoice.IsSmallBusiness;
         var taxRate = smallBusiness ? 0m : invoice.TaxRate;
-        var taxPercent = Math.Round(taxRate * 100m, 2);
+        var taxPercent = Money.Round(taxRate * 100m);
         var taxCategory = smallBusiness ? TaxCategoryCodes.E : TaxCategoryCodes.S;
 
         var net = invoice.Subtotal;

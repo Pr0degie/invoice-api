@@ -445,12 +445,12 @@ public class PdfService : IPdfService
 
     // "P0" alone prints a fractional rate (8.1 %) as a whole number while the
     // amounts are calculated with the exact rate. TaxRate has four decimals, so a
-    // percentage never needs more than two.
+    // percentage never needs more than two: two decimals in the rate are a whole
+    // percentage, three are one with a single decimal.
     private static string Percent(decimal rate)
     {
-        var percent = rate * 100m;
-        var format = percent == Math.Round(percent, 0) ? "P0"
-            : percent == Math.Round(percent, 1) ? "P1"
+        var format = rate == Money.Round(rate) ? "P0"
+            : rate * 10m == Money.Round(rate * 10m) ? "P1"
             : "P2";
         return rate.ToString(format, De);
     }
