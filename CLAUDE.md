@@ -36,7 +36,7 @@ Deployed via Coolify (Docker) on a Hetzner VPS. Frontend authenticates via crede
 | DB | PostgreSQL (Docker locally, Coolify-managed in prod) |
 | Auth | `Microsoft.AspNetCore.Authentication.JwtBearer` + custom refresh-token store |
 | PDF | QuestPDF |
-| Logging | Serilog (JSON structured to stdout) |
+| Logging | Serilog (to stdout; JSON structured in Production) |
 | Testing | xUnit + EF Core InMemory/SQLite (service-level, no WebApplicationFactory; pipeline behaviour via an in-memory `TestServer` with the real configuration methods — `RateLimitingTests`, `ErrorShapePipelineTests`), 342 tests |
 
 ---
@@ -85,8 +85,10 @@ POST /api/auth/forgot-password       { email }                        → 200 { 
 POST /api/auth/reset-password        { token, newPassword }           → 204  (revokes all refresh tokens)
 POST /api/auth/verify-email          { token }                        → 204
 POST /api/auth/resend-verification   { email }                        → 200 { message }  (always, generic)
+POST /api/auth/change-password       { currentPassword, newPassword } → 204  (revokes all refresh tokens)
 GET   /api/auth/me                                                    → UserDto
 PATCH /api/auth/me       { tax profile fields }                       → UserDto  (null = unchanged, "" = clear)
+DELETE /api/auth/me                                                   → 204  (hard delete or anonymization, ADR 0005)
 ````
 
 `AuthResponse = { token, refreshToken, expiresAt, user }`.
@@ -97,12 +99,12 @@ retention — options section `RefreshTokenCleanup`, defaults 6 h interval / 7 d
 
 - **E-mail verification (ADR 0006):** register creates the user `EmailVerifiedAt=null` and issues
   **no session** — it mails a 24 h verify link; login stays blocked (`403 email_not_verified`) until
-  `verify-email` redeems it. Seed/existing users are verified (migration backfills `CreatedAt`).
+  `verify-email` redeems it. Seed/existing users are verified (migration backfills `EmailVerifiedAt = CreatedAt`).
 - **Password reset (ADR 0006):** `forgot-password` / `resend-verification` are anti-enumeration
   (always generic 200, dummy work on miss). Reset/verify tokens live in `UserTokens` — SHA-256-hashed,
   single-use, TTL (reset 1 h / verify 24 h), `Type` discriminator; same hardening as refresh tokens.
 - **Mail:** `IEmailSender` — `SmtpEmailSender` (MailKit, `Email__Smtp*`) or `LogEmailSender`
-  (default in Dev / when SMTP unset). Links use `FRONTEND_BASE_URL`. **Delivery is decoupled
+  (default in Dev; Production must set `Email__Provider` to `Smtp` or `Log`, startup aborts otherwise). Links use `FRONTEND_BASE_URL`. **Delivery is decoupled
   from the request path:** services `IEmailQueue.Enqueue` (non-blocking); `EmailBackgroundService`
   (a `BackgroundService` draining a `System.Threading.Channels` queue) sends and logs failures
   instead of failing the request — so SMTP latency isn't an enumeration oracle and a mail outage
@@ -115,7 +117,7 @@ retention — options section `RefreshTokenCleanup`, defaults 6 h interval / 7 d
 The frontend's `docs/api-contract.md` is the canonical spec. **When changing endpoints or DTOs, update both:**
 1. The backend code.
 2. `../invoiceflow/docs/api-contract.md`.
-3. The frontend regenerates types via `npm run api:types` against the running backend's swagger.
+3. The frontend refreshes `openapi.json` from the running backend's swagger and regenerates types from it via `npm run api:types`.
 
 Never let the two drift.
 

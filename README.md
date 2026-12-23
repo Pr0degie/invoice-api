@@ -203,7 +203,7 @@ A demo user is seeded on the first startup (empty database) when `Seed:Enabled=t
 | **Email** | `demo@invoiceflow.app` |
 | **Password** | `DemoPass123!` |
 
-Because the password is public, the demo account can't change its password, request a reset link or delete itself (`403 demo_account_readonly`). Invoices and profile stay editable.
+Because the password is public, the demo account can't change its password or delete itself (`403 demo_account_readonly`), and `forgot-password` never sends it a reset link (same generic `200` as for an unknown address). Invoices and profile stay editable.
 
 The demo account includes 16 invoices (15 plus one Stornorechnung) across 7 recipients, various statuses (Draft, Finalized — shown as "Open", some of them overdue — Paid, Cancelled), and 11 months of history — enough to make the dashboard stats meaningful.
 
