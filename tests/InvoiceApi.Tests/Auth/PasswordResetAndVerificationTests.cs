@@ -48,6 +48,19 @@ public class PasswordResetAndVerificationTests : IDisposable
             new MemoryCache(new MemoryCacheOptions()));
     }
 
+    [Fact]
+    public async Task ForgotPassword_ForAnAnonymizedAccount_SendsNothing()
+    {
+        var user = await RegisterVerifiedAsync("gone@example.com");
+        user.DeletedAt = DateTime.UtcNow;
+        await _db.SaveChangesAsync();
+
+        await _sut.ForgotPasswordAsync(new ForgotPasswordDto("gone@example.com"));
+
+        _email.Messages.Should().BeEmpty();
+        (await _db.UserTokens.AnyAsync(t => t.Type == UserTokenType.PasswordReset)).Should().BeFalse();
+    }
+
     private async Task<User> RegisterVerifiedAsync(string email, string password = "password123")
     {
         await _sut.RegisterAsync(new RegisterDto(email, password, "Test User"));

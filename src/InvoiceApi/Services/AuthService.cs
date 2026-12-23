@@ -198,8 +198,9 @@ public class AuthService(
         var normalizedEmail = NormalizeEmail(dto.Email);
         var user = await db.Users.FirstOrDefaultAsync(u => u.Email == normalizedEmail, ct);
 
-        // The demo account never gets a reset link — handled like an unknown address.
-        if (user is not null && !IsDemoAccount(user))
+        // Neither the demo account nor an anonymized one (ADR 0005) gets a reset
+        // link — both are handled like an unknown address.
+        if (user is not null && user.DeletedAt is null && !IsDemoAccount(user))
         {
             var rawToken = await CreateUserTokenAsync(user.Id, UserTokenType.PasswordReset, PasswordResetTtl, ct);
             await db.SaveChangesAsync(ct);
