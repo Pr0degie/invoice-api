@@ -37,7 +37,7 @@ Deployed via Coolify (Docker) on a Hetzner VPS. Frontend authenticates via crede
 | Auth | `Microsoft.AspNetCore.Authentication.JwtBearer` + custom refresh-token store |
 | PDF | QuestPDF |
 | Logging | Serilog (to stdout; JSON structured in Production) |
-| Testing | xUnit + EF Core InMemory/SQLite (service-level, no WebApplicationFactory; pipeline behaviour via an in-memory `TestServer` with the real configuration methods — `RateLimitingTests`, `ErrorShapePipelineTests`), 342 tests |
+| Testing | xUnit + EF Core InMemory/SQLite (service-level, no WebApplicationFactory; pipeline behaviour via an in-memory `TestServer` with the real configuration methods — `RateLimitingTests`, `ErrorShapePipelineTests`), 366 tests |
 
 ---
 
@@ -46,7 +46,7 @@ Deployed via Coolify (Docker) on a Hetzner VPS. Frontend authenticates via crede
 ```bash
 docker compose up                    # postgres + api on :8080 (Development env, Swagger enabled)
 dotnet build                         # local build
-dotnet test                          # full xUnit suite (342 tests must stay green)
+dotnet test                          # full xUnit suite (366 tests must stay green)
 dotnet ef migrations add <Name> --project src/InvoiceApi
 dotnet ef database update --project src/InvoiceApi
 ```
@@ -137,6 +137,8 @@ These are tracked here so the next agent picks the right one:
 - [ ] **XRechnung currency** — `EInvoiceService` always writes EUR while `Currency` is free input (form: EUR/USD/CHF).
   Needs a decision: EUR only, or proper foreign-currency invoices (VAT amount in EUR, BT-6/BT-111).
 - [ ] **Demo data never resets** — the demo account is protected (`demo_account_readonly`), its invoices/profile are not.
+- [ ] **Edit during a finalization** — a `PUT` that commits while finalize is running leaves PDF/XML and live row
+  different (audit 2026-12-23, B-10). Needs a decision: row lock, row version, or accept.
 - [ ] **Backups** — Coolify scheduled Postgres backups to off-box storage + a documented restore drill (GoBD retention).
 - [ ] **E-mail outbox** — delivery is queued in-process (`IEmailQueue`, no retry/persistence); a crash drops undelivered mail. If transactional/high-value mail is ever added, move to a durable outbox (persist in the triggering DB tx, worker delivers + marks sent, with retry). See ADR 0006 Consequences.
 

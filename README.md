@@ -215,7 +215,7 @@ The demo account includes 16 invoices (15 plus one Stornorechnung) across 7 reci
 dotnet test
 ```
 
-342 tests covering service logic, totals, line-item ordering, number generation, finalize/cancel/reopen lifecycle (incl. issue-date stamping and number reuse after reopen), PDF + E-Rechnung XML archiving, PDF page breaks (a line item or the closing block never splits across pages), XRechnung generation (Kleinunternehmer / Regelbesteuerung / Storno golden cases), audit trail, user isolation, stats aggregation, auth flows (incl. e-mail verification, password reset, and anti-enumeration), the refresh-token cleanup rule, the fail-fast e-mail/SMTP startup validation, and the uniform `{ error }` shape of every error response (validation, 401/403, 404/405/415, 429, 500 — run through an in-memory server).
+366 tests covering service logic, totals, line-item ordering, number generation, finalize/cancel/reopen lifecycle (incl. issue-date stamping and number reuse after reopen), PDF + E-Rechnung XML archiving, PDF page breaks (a line item or the closing block never splits across pages), XRechnung generation (Kleinunternehmer / Regelbesteuerung / Storno golden cases), audit trail, user isolation, stats aggregation, auth flows (incl. e-mail verification, password reset, and anti-enumeration), the refresh-token cleanup rule, the fail-fast e-mail/SMTP startup validation, and the uniform `{ error }` shape of every error response (validation, 401/403, 404/405/415, 429, 500 — run through an in-memory server).
 
 ---
 

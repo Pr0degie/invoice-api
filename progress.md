@@ -1,5 +1,33 @@
 # Progress
 
+## Audit-Befunde umgesetzt (2026-12-23)
+
+- **Stand:** alle entschiedenen und offenen Befunde aus
+  `docs/audit-2026-12-23.md` sind umgesetzt, je Befund ein Commit, Hash in der
+  Statusspalte. Offen bleiben D-07 (Coolify), B-09 und der neue B-10.
+- **Build (B-01):** `Microsoft.Bcl.Cryptography` 10.0.16 gepinnt (vorher 10.0.2
+  über JwtBearer). Restore, Build, Tests und `docker build` laufen wieder.
+- **Rechnungen:** `Invoice.Status` ist Concurrency-Token (B-02/B-03). Migration
+  `InvoiceStatusConcurrencyToken` mit leerem `Up` und `Down`. Festschreiben
+  lehnt unbekannte Länder (409) und Ausstellungsdaten vor dem laufenden Jahr
+  (400) ab.
+- **Auth:** Passwortänderung beendet nur die anderen Sitzungen, neuer Claim
+  `sid` im Access-Token. Access-Token von vor dem Deploy haben ihn nicht, dort
+  enden bis zu 15 Minuten lang noch alle Sitzungen. Deutsche Mails in Sie-Form.
+- **Betrieb:** Request-Log in Production an (eine JSON-Zeile je Request, ohne
+  Query-String, auch für `/health`). Dependabot ist zurück.
+- **Swagger:** Auth-DTOs mit `required` und Längen, `ValidationErrorResponse`
+  als 400. Frontend-Typen daraus neu erzeugt.
+- **Live geprüft** gegen ein Wegwerf-Postgres 16: vier parallele Requests je
+  Finalize, Re-Finalize, Reopen, Storno, Delete und Register, je genau ein
+  Erfolg, der Rest 4xx, kein 500.
+- **Neu gefunden (B-10):** Ein `PUT`, das während eines laufenden Festschreibens
+  speichert, lässt Archiv und Live-Zeile auseinanderlaufen. Braucht eine
+  Entscheidung.
+- **Vor dem nächsten Deploy:** Dump ziehen und einmal zurückspielen. Er führt
+  eine (leere) Migration gegen die Datenbank mit echten Rechnungen aus.
+- **Tests: 366 grün** (342 → +24).
+
 ## Audit beider Repos (2026-12-23)
 
 - **Ergebnis:** `docs/audit-2026-12-23.md` (hier) und
