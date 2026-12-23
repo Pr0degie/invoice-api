@@ -138,7 +138,10 @@ These are tracked here so the next agent picks the right one:
   Needs a decision: EUR only, or proper foreign-currency invoices (VAT amount in EUR, BT-6/BT-111).
 - [ ] **Demo data never resets** — the demo account is protected (`demo_account_readonly`), its invoices/profile are not.
 - [ ] **Edit during a finalization** — a `PUT` that commits while finalize is running leaves PDF/XML and live row
-  different (audit 2026-12-23, B-10). Needs a decision: row lock, row version, or accept.
+  different (audit 2026-12-23, B-10). Decided 2026-12-23: lock the row during finalize and update. Not built yet.
+- [ ] **Reopened invoice across the year change** — the issue date must lie in the current year, so from 2027-01-01 a
+  reopened `2026-xxx` invoice cannot be re-finalized with its 2026 date. Decided 2026-12-23: a re-finalization may
+  carry a date in the year of its number. Not built yet.
 - [ ] **Backups** — Coolify scheduled Postgres backups to off-box storage + a documented restore drill (GoBD retention).
 - [ ] **E-mail outbox** — delivery is queued in-process (`IEmailQueue`, no retry/persistence); a crash drops undelivered mail. If transactional/high-value mail is ever added, move to a durable outbox (persist in the triggering DB tx, worker delivers + marks sent, with retry). See ADR 0006 Consequences.
 
