@@ -25,7 +25,7 @@
     <!-- Pinned explicitly to keep the transitive SQLitePCLRaw out of
          GHSA-2m69-gcr7-jv3q (High, affects <= 2.1.11). -->
     <PackageReference Include="SQLitePCLRaw.bundle_e_sqlite3" Version="3.0.3" />
-    <PackageReference Include="FluentAssertions" Version="6.12.2" />
+    <PackageReference Include="FluentAssertions" Version="8.12.1" />
   </ItemGroup>
 
   <ItemGroup>
