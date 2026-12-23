@@ -1,5 +1,22 @@
 # Progress
 
+## Zwei Restpunkte aus dem Audit (2026-12-23, abends)
+
+- **Wieder geöffnete Rechnung über den Jahreswechsel** (`ffdb8e4`, Tobis
+  Entscheidung): Beim erneuten Festschreiben darf das Ausstellungsdatum im
+  laufenden Jahr oder im Jahr der behaltenen Nummer liegen. Erstes
+  Festschreiben: weiter nur laufendes Jahr. Neuer 400-Text für wieder geöffnete
+  Rechnungen aus einem früheren Jahr, der alte Text ist unverändert. Datumsfeld
+  im Frontend: invoiceflow `e9359ce`.
+- **Bearbeiten während des Festschreibens (B-10)** (`2f0eaa4`, Tobis
+  Entscheidung): Festschreiben und Bearbeiten sperren die Rechnungszeile
+  (`SELECT … FOR UPDATE`), keine Migration. Geprüft mit parallelen Requests
+  gegen ein Wegwerf-Postgres 16: ein `PUT` und vier Finalize je Rechnung, Archiv
+  ungleich Live-Zeile vorher bei 31 von 32, nachher bei 0 von 64. Vier
+  gleichzeitige `PUT` auf einen Entwurf: vorher dreimal 500, jetzt viermal 200.
+  Die Testsuite kann die Sperre nicht zeigen (SQLite und InMemory haben keine).
+- **Tests: 373 grün** (366 → +7).
+
 ## Audit-Befunde umgesetzt (2026-12-23)
 
 - **Stand:** alle entschiedenen und offenen Befunde aus
