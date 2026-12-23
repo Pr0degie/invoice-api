@@ -281,9 +281,9 @@ public class AuthService(
     }
 
     // Creates a fresh single-use token, clearing this user's prior tokens of the
-    // same type plus any globally-expired ones (RemoveRange, not ExecuteDelete, so
-    // the InMemory test provider stays supported — same pattern as LoginAsync).
-    // Adds to the change tracker; the caller owns the SaveChanges.
+    // same type plus any globally-expired ones. RemoveRange instead of LoginAsync's
+    // ExecuteDelete: the removal only goes into the change tracker, so the old link
+    // dies in the same SaveChanges (owned by the caller) that stores the new one.
     private async Task<string> CreateUserTokenAsync(Guid userId, UserTokenType type, TimeSpan ttl, CancellationToken ct)
     {
         var now = DateTime.UtcNow;
