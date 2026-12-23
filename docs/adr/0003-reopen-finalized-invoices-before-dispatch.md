@@ -65,6 +65,15 @@ lifted, when, and by whom. Entries survive the invoice's whole life; since
 numbered invoices cannot be deleted, the FK cascade is unreachable in
 practice.
 
+*Update 2026-12-23 (Tobi's decision, audit T-04):* the trail stays SQL-only, no
+endpoint or screen shows it. For an audit it is read in the database:
+
+```sql
+SELECT a."Timestamp", a."Action", a."Note", i."Number"
+FROM "InvoiceAuditEntries" a JOIN "Invoices" i ON i."Id" = a."InvoiceId"
+ORDER BY a."Timestamp";
+```
+
 ## Alternatives considered
 
 - **Storno-only (status quo):** clean on paper, but produces meaningless

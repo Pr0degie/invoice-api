@@ -134,7 +134,8 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
             e.Property(x => x.Action).IsRequired().HasMaxLength(50);
             e.Property(x => x.Note).HasMaxLength(500);
             e.HasIndex(x => new { x.InvoiceId, x.Timestamp });
-            // No navigation on Invoice — the trail is queried on its own. Cascade is
+            // No navigation on Invoice: the application only inserts. The trail is read
+            // with SQL, no endpoint exposes it (ADR 0003, update 2026-12-23). Cascade is
             // safe: numbered invoices (the only ones with entries) cannot be deleted.
             e.HasOne<Invoice>()
              .WithMany()

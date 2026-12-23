@@ -19,7 +19,7 @@ Deployed via Coolify (Docker) on a Hetzner VPS. Frontend authenticates via crede
 - **Enums serialize as strings** via `JsonStringEnumConverter`. Statuses: `Draft | Finalized | Paid | Cancelled`
   (`Overdue` is derived, `isOverdue`). Finalize/Storno/Reopen have dedicated POST endpoints, not status PATCHes.
 - **Reopen (ADR 0003):** `POST /{id}/reopen` resets `Finalized → Draft` for pre-dispatch corrections —
-  audited (`InvoiceAuditEntries`, append-only), number retained, re-finalize reuses it without touching the sequence.
+  audited (`InvoiceAuditEntries`, append-only, read with SQL only — no endpoint), number retained, re-finalize reuses it without touching the sequence.
 - **Line items carry a `Position` column** (zero-based input order). Every read path sorts by it — the PK is a Guid,
   so unsorted `Include`s return arbitrary order.
 - **`GET /api/invoices` returns a flat array** — paginated via `?page` (default 1) / `?pageSize` (default 25, max 100),
