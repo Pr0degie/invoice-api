@@ -439,6 +439,54 @@ public class AuthServiceTests : IDisposable
     }
 
     [Fact]
+    public async Task ChangePassword_KeepsTheCurrentSession_AndRevokesTheOthers()
+    {
+        var current = await RegisterVerifyLoginAsync("chpw5@example.com", "oldpassword");
+        var other = await _sut.LoginAsync(new LoginDto("chpw5@example.com", "oldpassword"));
+
+        await _sut.ChangePasswordAsync(current.User.Id,
+            new ChangePasswordDto("oldpassword", "newpassword123"), SessionIdOf(current));
+        _db.ChangeTracker.Clear();
+
+        (await _sut.RefreshAsync(current.RefreshToken)).Token.Should().NotBeNullOrEmpty();
+        var act = () => _sut.RefreshAsync(other.RefreshToken);
+        await act.Should().ThrowAsync<UnauthorizedException>();
+    }
+
+    [Fact]
+    public async Task ChangePassword_WithAnAccessTokenFromBeforeARotation_KeepsTheRotatedSession()
+    {
+        // Another tab refreshed; this access token still names the replaced refresh token
+        var current = await RegisterVerifyLoginAsync("chpw6@example.com", "oldpassword");
+        var rotated = await _sut.RefreshAsync((await _sut.RefreshAsync(current.RefreshToken)).RefreshToken);
+
+        await _sut.ChangePasswordAsync(current.User.Id,
+            new ChangePasswordDto("oldpassword", "newpassword123"), SessionIdOf(current));
+        _db.ChangeTracker.Clear();
+
+        (await _sut.RefreshAsync(rotated.RefreshToken)).Token.Should().NotBeNullOrEmpty();
+    }
+
+    [Fact]
+    public async Task ChangePassword_WithTheSessionOfAnotherUser_KeepsNothing()
+    {
+        var mine = await RegisterVerifyLoginAsync("chpw7@example.com", "oldpassword");
+        var theirs = await RegisterVerifyLoginAsync("chpw8@example.com", "oldpassword");
+
+        await _sut.ChangePasswordAsync(mine.User.Id,
+            new ChangePasswordDto("oldpassword", "newpassword123"), SessionIdOf(theirs));
+        _db.ChangeTracker.Clear();
+
+        var act = () => _sut.RefreshAsync(mine.RefreshToken);
+        await act.Should().ThrowAsync<UnauthorizedException>();
+        (await _sut.RefreshAsync(theirs.RefreshToken)).Token.Should().NotBeNullOrEmpty();
+    }
+
+    private static Guid? SessionIdOf(AuthResponseDto auth) =>
+        new System.IdentityModel.Tokens.Jwt.JwtSecurityTokenHandler().ReadJwtToken(auth.Token)
+            .Claims.FirstOrDefault(c => c.Type == "sid") is { } sid ? Guid.Parse(sid.Value) : null;
+
+    [Fact]
     public async Task UpdateProfile_ShouldChangeOnlyProvidedFields()
     {
         var user = await RegisterVerifiedAsync("profile@example.com", name: "Original Name");

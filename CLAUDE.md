@@ -85,14 +85,14 @@ POST /api/auth/forgot-password       { email }                        → 200 { 
 POST /api/auth/reset-password        { token, newPassword }           → 204  (revokes all refresh tokens)
 POST /api/auth/verify-email          { token }                        → 204
 POST /api/auth/resend-verification   { email }                        → 200 { message }  (always, generic)
-POST /api/auth/change-password       { currentPassword, newPassword } → 204  (revokes all refresh tokens)
+POST /api/auth/change-password       { currentPassword, newPassword } → 204  (revokes the refresh tokens of all OTHER sessions)
 GET   /api/auth/me                                                    → UserDto
 PATCH /api/auth/me       { tax profile fields }                       → UserDto  (null = unchanged, "" = clear)
 DELETE /api/auth/me                                                   → 204  (hard delete or anonymization, ADR 0005)
 ````
 
 `AuthResponse = { token, refreshToken, expiresAt, user }`.
-Access tokens: short-lived (15 min). Refresh tokens: 30 days, single-use, rotated on every refresh.
+Access tokens: short-lived (15 min), `sid` = Id of the refresh token issued with it. Refresh tokens: 30 days, single-use, rotated on every refresh.
 Refresh tokens stored in DB (`RefreshTokens` table) with `RevokedAt`. `RefreshTokenCleanupService`
 (a `BackgroundService`, first run at startup) hard-deletes tokens expired/revoked longer than the
 retention — options section `RefreshTokenCleanup`, defaults 6 h interval / 7 d retention.

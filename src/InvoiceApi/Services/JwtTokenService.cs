@@ -9,13 +9,16 @@ namespace InvoiceApi.Services;
 
 public interface IJwtTokenService
 {
-    string GenerateAccessToken(User user);
+    /// <param name="user">Whose token it is.</param>
+    /// <param name="sessionId">Id of the refresh token issued with it (<c>sid</c>) — lets
+    /// change-password tell the current session from the others.</param>
+    string GenerateAccessToken(User user, Guid sessionId);
     string GenerateRefreshToken();
 }
 
 public class JwtTokenService(IConfiguration config) : IJwtTokenService
 {
-    public string GenerateAccessToken(User user)
+    public string GenerateAccessToken(User user, Guid sessionId)
     {
         var key = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(config["Jwt:SigningKey"]!));
         var creds = new SigningCredentials(key, SecurityAlgorithms.HmacSha256);
@@ -26,6 +29,7 @@ public class JwtTokenService(IConfiguration config) : IJwtTokenService
             new Claim(JwtRegisteredClaimNames.Sub, user.Id.ToString()),
             new Claim(JwtRegisteredClaimNames.Email, user.Email),
             new Claim("name", user.Name),
+            new Claim(JwtRegisteredClaimNames.Sid, sessionId.ToString()),
             new Claim(JwtRegisteredClaimNames.Jti, Guid.NewGuid().ToString())
         };
 

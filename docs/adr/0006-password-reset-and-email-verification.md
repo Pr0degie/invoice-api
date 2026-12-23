@@ -46,6 +46,11 @@ filter by type so a reset token can never redeem a verification (and vice-versa)
 A successful **password reset revokes all of the user's refresh tokens** — the old
 password is presumed compromised, so no pre-reset session may survive. (Same
 policy as change-password.)
+*Update 2026-12-23 (Tobi's decision, frontend audit B-05):* change-password now
+keeps the session it is called from and revokes only the others — whoever changes
+the password has just proved to know it. The access token carries the Id of the
+refresh token it was issued with (`sid`); from there `ReplacedByTokenHash` leads
+to the session's current token. A reset still revokes everything.
 
 ### Login is blocked until the address is verified
 

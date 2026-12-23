@@ -15,7 +15,7 @@ public interface IAuthService
     Task RevokeRefreshTokenAsync(string refreshToken, CancellationToken ct = default);
     Task<UserDto?> FindProfileAsync(Guid userId, CancellationToken ct = default);
     Task<UserDto> UpdateProfileAsync(Guid userId, UpdateProfileDto dto, CancellationToken ct = default);
-    Task ChangePasswordAsync(Guid userId, ChangePasswordDto dto, CancellationToken ct = default);
+    Task ChangePasswordAsync(Guid userId, ChangePasswordDto dto, Guid? sessionId = null, CancellationToken ct = default);
     Task DeleteAccountAsync(Guid userId, CancellationToken ct = default);
     Task<MessageResponseDto> ForgotPasswordAsync(ForgotPasswordDto dto, CancellationToken ct = default);
     Task ResetPasswordAsync(ResetPasswordDto dto, CancellationToken ct = default);
@@ -142,7 +142,7 @@ public class AuthService(
         db.RefreshTokens.Add(refreshToken);
         await db.SaveChangesAsync(ct);
 
-        return BuildAuthResponse(user, rawToken);
+        return BuildAuthResponse(user, refreshToken, rawToken);
     }
 
     public async Task<AuthResponseDto> RefreshAsync(string refreshToken, CancellationToken ct = default)
@@ -189,7 +189,7 @@ public class AuthService(
 
         await db.SaveChangesAsync(ct);
 
-        var response = BuildAuthResponse(token.User, rawToken);
+        var response = BuildAuthResponse(token.User, newRefreshToken, rawToken);
         cache.Set(GraceCacheKey(tokenHash), response, TimeSpan.FromSeconds(RotationGraceSeconds));
         return response;
     }
@@ -447,7 +447,7 @@ public class AuthService(
         return ToUserDto(user);
     }
 
-    public async Task ChangePasswordAsync(Guid userId, ChangePasswordDto dto, CancellationToken ct = default)
+    public async Task ChangePasswordAsync(Guid userId, ChangePasswordDto dto, Guid? sessionId = null, CancellationToken ct = default)
     {
         var user = await GetActiveUserAsync(userId, ct);
         EnsureNotDemoAccount(user);
@@ -459,10 +459,30 @@ public class AuthService(
         user.UpdatedAt = DateTime.UtcNow;
         await db.SaveChangesAsync(ct);
 
+        // Every other session ends. The one the change was made in goes on: ending it
+        // would throw the user out without explanation at the next refresh.
+        var keep = await CurrentRefreshTokenIdAsync(userId, sessionId, ct);
         var now = DateTime.UtcNow;
         await db.RefreshTokens
-            .Where(t => t.UserId == userId && t.RevokedAt == null)
+            .Where(t => t.UserId == userId && t.RevokedAt == null && t.Id != keep)
             .ExecuteUpdateAsync(s => s.SetProperty(t => t.RevokedAt, now), ct);
+    }
+
+    // The access token names the refresh token it was issued with (sid). That one may
+    // have been rotated since (second tab), so follow the chain to its latest
+    // successor. No sid (token from before the claim existed) = nothing to keep.
+    private async Task<Guid?> CurrentRefreshTokenIdAsync(Guid userId, Guid? sessionId, CancellationToken ct)
+    {
+        if (sessionId is null)
+            return null;
+
+        var token = await db.RefreshTokens.AsNoTracking()
+            .FirstOrDefaultAsync(t => t.Id == sessionId && t.UserId == userId, ct);
+        while (token?.ReplacedByTokenHash is { } successor)
+            token = await db.RefreshTokens.AsNoTracking()
+                .FirstOrDefaultAsync(t => t.Token == successor && t.UserId == userId, ct);
+
+        return token?.Id;
     }
 
     public async Task DeleteAccountAsync(Guid userId, CancellationToken ct = default)
@@ -552,13 +572,13 @@ public class AuthService(
             throw new ForbiddenException("demo_account_readonly");
     }
 
-    private AuthResponseDto BuildAuthResponse(User user, string refreshToken)
+    private AuthResponseDto BuildAuthResponse(User user, RefreshToken session, string rawRefreshToken)
     {
         var minutes = config.GetValue("Jwt:AccessTokenMinutes", 15);
-        var accessToken = jwtTokenService.GenerateAccessToken(user);
+        var accessToken = jwtTokenService.GenerateAccessToken(user, session.Id);
         return new AuthResponseDto(
             accessToken,
-            refreshToken,
+            rawRefreshToken,
             DateTime.UtcNow.AddMinutes(minutes),
             ToUserDto(user)
         );

@@ -73,7 +73,7 @@ POST   /api/auth/verify-email          — redeem the e-mailed verification link
 POST   /api/auth/resend-verification   — re-send verification link → 200 { message } (always, generic)
 POST   /api/auth/forgot-password       — request a reset link → 200 { message } (always, generic)
 POST   /api/auth/reset-password        — set a new password via token (1 h) → 204 (revokes all refresh tokens)
-POST   /api/auth/change-password       — change password when signed in → 204  [requires Bearer token]
+POST   /api/auth/change-password       — change password when signed in, ends all other sessions → 204  [requires Bearer token]
 GET    /api/auth/me                     — current user info  [requires Bearer token]
 PATCH  /api/auth/me                     — update profile / tax data (tax IDs, § 19 flag, address, bank details)  [requires Bearer token]
 DELETE /api/auth/me                     — delete the account  [requires Bearer token]

@@ -327,7 +327,7 @@ public class ErrorShapePipelineTests : IAsyncLifetime
             PasswordHash = "hash",
             CreatedAt = DateTime.UtcNow,
             UpdatedAt = DateTime.UtcNow
-        });
+        }, Guid.NewGuid());
     }
 
     private Task<HttpResponseMessage> PostJson(string path, string json) => Send(HttpMethod.Post, path, json);

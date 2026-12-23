@@ -30,7 +30,7 @@ public class JwtTokenServiceTests
     [Fact]
     public void GenerateAccessToken_ShouldContainCorrectClaims()
     {
-        var token = _sut.GenerateAccessToken(_testUser);
+        var token = _sut.GenerateAccessToken(_testUser, Guid.NewGuid());
 
         token.Should().NotBeNullOrEmpty();
 
@@ -45,7 +45,7 @@ public class JwtTokenServiceTests
     public void GenerateAccessToken_ShouldHave15MinuteExpiry()
     {
         var before = DateTime.UtcNow;
-        var token = _sut.GenerateAccessToken(_testUser);
+        var token = _sut.GenerateAccessToken(_testUser, Guid.NewGuid());
         var after = DateTime.UtcNow;
 
         var handler = new JwtSecurityTokenHandler();
@@ -70,7 +70,7 @@ public class JwtTokenServiceTests
             .Build();
 
         var shortService = new JwtTokenService(shortConfig);
-        var token = shortService.GenerateAccessToken(_testUser);
+        var token = shortService.GenerateAccessToken(_testUser, Guid.NewGuid());
 
         // Small delay to ensure expiry
         Thread.Sleep(100);
@@ -82,7 +82,7 @@ public class JwtTokenServiceTests
     [Fact]
     public void TamperedToken_IsRejected()
     {
-        var token = _sut.GenerateAccessToken(_testUser);
+        var token = _sut.GenerateAccessToken(_testUser, Guid.NewGuid());
         var tampered = token[..^5] + "XXXXX";
 
         var act = () => Validate(tampered, BuildConfig());

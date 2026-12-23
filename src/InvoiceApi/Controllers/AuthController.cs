@@ -128,7 +128,8 @@ public class AuthController(IAuthService authService) : ControllerBase
         return Ok(await authService.UpdateProfileAsync(userId, dto, ct));
     }
 
-    /// <summary>Change the current user's password. Revokes all existing refresh tokens.</summary>
+    /// <summary>Change the current user's password. Revokes the refresh tokens of all other
+    /// sessions; the one the request comes from goes on.</summary>
     [HttpPost("change-password")]
     [Authorize]
     [EnableRateLimiting(RateLimiting.AuthIp)]
@@ -141,7 +142,8 @@ public class AuthController(IAuthService authService) : ControllerBase
         if (sub is null || !Guid.TryParse(sub, out var userId))
             return Unauthorized();
 
-        await authService.ChangePasswordAsync(userId, dto, ct);
+        Guid? sessionId = Guid.TryParse(User.FindFirstValue("sid"), out var sid) ? sid : null;
+        await authService.ChangePasswordAsync(userId, dto, sessionId, ct);
         return NoContent();
     }
 
