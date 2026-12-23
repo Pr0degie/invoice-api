@@ -1,3 +1,4 @@
+using System.Text.RegularExpressions;
 using InvoiceApi.Data;
 using InvoiceApi.Exceptions;
 using InvoiceApi.Models;
@@ -242,10 +243,6 @@ public class InvoiceService(AppDbContext db, ICurrentUserService currentUser, IP
 
         if (issueDate > today)
             throw new ValidationException("The issue date must not be in the future.");
-        // The number is drawn from the sequence of the issue date's year — a date in
-        // an earlier year would append to a sequence that is closed.
-        if (issueDate?.Year < today.Year)
-            throw new ValidationException("The issue date must be in the current year.");
 
         var invoice = await db.Invoices
             .Include(i => i.LineItems.OrderBy(li => li.Position))
@@ -254,6 +251,8 @@ public class InvoiceService(AppDbContext db, ICurrentUserService currentUser, IP
 
         if (invoice.Status != InvoiceStatus.Draft)
             throw NotADraft(invoice.Status);
+
+        EnsureIssueDateYearAllowed(issueDate, today, invoice.Number);
 
         if (invoice.ServiceDate is null && invoice.ServicePeriodStart is null)
             throw new ConflictException("A service date or service period is required to finalize (§ 14 Abs. 4 UStG).");
@@ -506,6 +505,31 @@ public class InvoiceService(AppDbContext db, ICurrentUserService currentUser, IP
             throw new ValidationException("A service period needs both a start and an end date.");
         if (req.ServicePeriodStart.HasValue && req.ServicePeriodEnd < req.ServicePeriodStart)
             throw new ValidationException("The service period end must not be before its start.");
+    }
+
+    // A first finalization draws its number from the sequence of the issue date's
+    // year — a date in an earlier year would append to a sequence that is closed.
+    // A reopened invoice keeps the number it has (ADR 0003), so the year of that
+    // number is allowed as well: a 2026-xxx reopened in January keeps its 2026 date.
+    private static void EnsureIssueDateYearAllowed(DateOnly? issueDate, DateOnly today, string? existingNumber)
+    {
+        if (issueDate is null || issueDate.Value.Year >= today.Year)
+            return;
+
+        var numberYear = NumberYear(existingNumber);
+        if (issueDate.Value.Year == numberYear)
+            return;
+
+        throw new ValidationException(numberYear is null || numberYear == today.Year
+            ? "The issue date must be in the current year."
+            : "The issue date must be in the current year or in the year of the invoice number.");
+    }
+
+    // "2026-001", or "INV-2026-0001" on invoices from before ADR 0002
+    private static int? NumberYear(string? number)
+    {
+        var match = Regex.Match(number ?? "", @"^(?:INV-)?(\d{4})-\d+$");
+        return match.Success ? int.Parse(match.Groups[1].ValueSpan) : null;
     }
 
     private static void EnsureSenderProfileComplete(User user)

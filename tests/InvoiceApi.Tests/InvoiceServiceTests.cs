@@ -600,6 +600,82 @@ public class InvoiceServiceTests : IDisposable
         (await _db.InvoiceNumberSequences.AnyAsync()).Should().BeFalse();
     }
 
+    // ── Reopened invoice across the year change (ADR 0003): the number stays, so
+    //    its year is allowed as well. The clock is pinned to January 2027.
+
+    [Fact]
+    public async Task FinalizeAsync_ReopenedInvoice_MayCarryADateInTheYearOfItsNumber()
+    {
+        var id = await CreateReopened(finalizedOn: new DateOnly(2026, 12, 20));
+        var sut = ServiceFor(_userId, ClockAt(new DateOnly(2027, 1, 15)));
+
+        var refinalized = await sut.FinalizeAsync(id, issueDate: new DateOnly(2026, 12, 20));
+
+        refinalized.Status.Should().Be(InvoiceStatus.Finalized);
+        refinalized.Number.Should().Be("2026-001");
+        refinalized.IssueDate.Should().Be(new DateOnly(2026, 12, 20));
+        var sequence = await _db.InvoiceNumberSequences.SingleAsync(); // no row for 2027
+        (sequence.Year, sequence.Counter).Should().Be((2026, 1));
+    }
+
+    [Fact]
+    public async Task FinalizeAsync_ReopenedInvoice_WithALegacyNumber_MayCarryADateInItsYear()
+    {
+        var id = await CreateReopened(finalizedOn: new DateOnly(2026, 12, 20));
+        (await _db.Invoices.SingleAsync(i => i.Id == id)).Number = "INV-2026-0007";
+        await _db.SaveChangesAsync();
+        var sut = ServiceFor(_userId, ClockAt(new DateOnly(2027, 1, 15)));
+
+        var refinalized = await sut.FinalizeAsync(id, issueDate: new DateOnly(2026, 1, 1));
+
+        refinalized.Number.Should().Be("INV-2026-0007");
+        refinalized.IssueDate.Should().Be(new DateOnly(2026, 1, 1));
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("2027-01-02")]
+    public async Task FinalizeAsync_ReopenedInvoice_MayStillCarryADateInTheCurrentYear(string? issueDate)
+    {
+        var id = await CreateReopened(finalizedOn: new DateOnly(2026, 12, 20));
+        var sut = ServiceFor(_userId, ClockAt(new DateOnly(2027, 1, 15)));
+
+        var refinalized = await sut.FinalizeAsync(id, issueDate is null ? null : DateOnly.Parse(issueDate));
+
+        refinalized.Number.Should().Be("2026-001");
+        refinalized.IssueDate.Should().Be(DateOnly.Parse(issueDate ?? "2027-01-15"));
+    }
+
+    [Theory]
+    [InlineData("2025-12-31")] // before the year of the number
+    [InlineData("2027-06-01")] // between the two allowed years
+    public async Task FinalizeAsync_ReopenedInvoice_ShouldRejectAnyOtherYear(string issueDate)
+    {
+        var id = await CreateReopened(finalizedOn: new DateOnly(2026, 12, 20));
+        var sut = ServiceFor(_userId, ClockAt(new DateOnly(2028, 1, 15)));
+
+        var act = () => sut.FinalizeAsync(id, issueDate: DateOnly.Parse(issueDate));
+
+        (await act.Should().ThrowAsync<ValidationException>())
+            .WithMessage("The issue date must be in the current year or in the year of the invoice number.");
+        (await _db.Invoices.SingleAsync(i => i.Id == id)).Status.Should().Be(InvoiceStatus.Draft);
+    }
+
+    [Fact]
+    public async Task FinalizeAsync_FirstFinalizationInJanuary_ShouldRejectADateInTheOldYear()
+    {
+        await SeedCompleteUser();
+        var december = ServiceFor(_userId, ClockAt(new DateOnly(2026, 12, 20)));
+        var draft = await december.CreateAsync(BuildRequest());
+        var sut = ServiceFor(_userId, ClockAt(new DateOnly(2027, 1, 15)));
+
+        var act = () => sut.FinalizeAsync(draft.Id, issueDate: new DateOnly(2026, 12, 20));
+
+        (await act.Should().ThrowAsync<ValidationException>())
+            .WithMessage("The issue date must be in the current year.");
+        (await _db.InvoiceNumberSequences.AnyAsync()).Should().BeFalse();
+    }
+
     [Fact]
     public async Task FinalizeAsync_ShouldRejectFutureIssueDate()
     {
@@ -1363,6 +1439,16 @@ public class InvoiceServiceTests : IDisposable
         await SeedCompleteUser();
         var draft = await _sut.CreateAsync(BuildRequest());
         await _sut.FinalizeAsync(draft.Id);
+        return draft.Id;
+    }
+
+    private async Task<Guid> CreateReopened(DateOnly finalizedOn)
+    {
+        await SeedCompleteUser();
+        var sut = ServiceFor(_userId, ClockAt(finalizedOn));
+        var draft = await sut.CreateAsync(BuildRequest());
+        await sut.FinalizeAsync(draft.Id);
+        await sut.ReopenAsync(draft.Id);
         return draft.Id;
     }
 

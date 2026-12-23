@@ -68,8 +68,9 @@ public record UpdateStatusRequest
 public record FinalizeInvoiceRequest
 {
     // Ausstellungsdatum for the finalized invoice. Defaults to today; future dates
-    // and dates before the current year are rejected (400). The invoice-number year
-    // derives from this date.
+    // and dates before the current year are rejected (400); a reopened invoice may
+    // also carry a date in the year of the number it keeps. The invoice-number year
+    // derives from this date at the first finalization.
     public DateOnly? IssueDate { get; init; }
 }
 

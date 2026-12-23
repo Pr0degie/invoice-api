@@ -44,6 +44,13 @@ number** instead of drawing a new one. Consequences:
   later **year**, it keeps its original year-prefixed number. The number is an
   identity, not a date claim; the Ausstellungsdatum on the document is what
   carries legal meaning.
+- *Update 2026-12-23 (Tobi's decision, follow-up of audit B-05):* the
+  re-finalization may carry an issue date in the current year **or in the year of
+  the number it keeps**, so a `2026-xxx` reopened in January 2027 can keep its
+  2026 date. Any other year is a 400, and so is a future date. No sequence is
+  involved, the number is already drawn. A first finalization stays limited to
+  the current year (ADR 0002). Without an explicit date the re-finalization still
+  stamps today.
 - A reopened draft **cannot be deleted** (409) — deleting it would tear a gap
   into the sequence (ADR 0002: numbers are never reused). The only ways
   forward are re-finalizing, or re-finalizing + Storno.

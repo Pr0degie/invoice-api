@@ -108,7 +108,8 @@ public class InvoicesController(
     /// and a service date/period on the invoice — 409 otherwise. Afterwards the
     /// invoice is immutable; corrections go through Storno + new invoice.
     /// The optional body sets the Ausstellungsdatum (default: today; future dates and
-    /// dates before the current year → 400). The due date shifts to keep the draft's payment-term span.
+    /// dates before the current year → 400; a reopened invoice may also carry a date in the
+    /// year of its number). The due date shifts to keep the draft's payment-term span.
     /// </remarks>
     [HttpPost("{id:guid}/finalize")]
     [ProducesResponseType<InvoiceResponse>(StatusCodes.Status200OK)]

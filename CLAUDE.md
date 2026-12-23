@@ -19,7 +19,7 @@ Deployed via Coolify (Docker) on a Hetzner VPS. Frontend authenticates via crede
 - **Enums serialize as strings** via `JsonStringEnumConverter`. Statuses: `Draft | Finalized | Paid | Cancelled`
   (`Overdue` is derived, `isOverdue`). Finalize/Storno/Reopen have dedicated POST endpoints, not status PATCHes.
 - **Reopen (ADR 0003):** `POST /{id}/reopen` resets `Finalized → Draft` for pre-dispatch corrections —
-  audited (`InvoiceAuditEntries`, append-only, read with SQL only — no endpoint), number retained, re-finalize reuses it without touching the sequence.
+  audited (`InvoiceAuditEntries`, append-only, read with SQL only — no endpoint), number retained, re-finalize reuses it without touching the sequence and may carry an issue date in the year of that number (a first finalization: current year only).
 - **Line items carry a `Position` column** (zero-based input order). Every read path sorts by it — the PK is a Guid,
   so unsorted `Include`s return arbitrary order.
 - **`GET /api/invoices` returns a flat array** — paginated via `?page` (default 1) / `?pageSize` (default 25, max 100),
@@ -37,7 +37,7 @@ Deployed via Coolify (Docker) on a Hetzner VPS. Frontend authenticates via crede
 | Auth | `Microsoft.AspNetCore.Authentication.JwtBearer` + custom refresh-token store |
 | PDF | QuestPDF |
 | Logging | Serilog (to stdout; JSON structured in Production) |
-| Testing | xUnit + EF Core InMemory/SQLite (service-level, no WebApplicationFactory; pipeline behaviour via an in-memory `TestServer` with the real configuration methods — `RateLimitingTests`, `ErrorShapePipelineTests`), 366 tests |
+| Testing | xUnit + EF Core InMemory/SQLite (service-level, no WebApplicationFactory; pipeline behaviour via an in-memory `TestServer` with the real configuration methods — `RateLimitingTests`, `ErrorShapePipelineTests`), 373 tests |
 
 ---
 
@@ -46,7 +46,7 @@ Deployed via Coolify (Docker) on a Hetzner VPS. Frontend authenticates via crede
 ```bash
 docker compose up                    # postgres + api on :8080 (Development env, Swagger enabled)
 dotnet build                         # local build
-dotnet test                          # full xUnit suite (366 tests must stay green)
+dotnet test                          # full xUnit suite (373 tests must stay green)
 dotnet ef migrations add <Name> --project src/InvoiceApi
 dotnet ef database update --project src/InvoiceApi
 ```
@@ -139,9 +139,6 @@ These are tracked here so the next agent picks the right one:
 - [ ] **Demo data never resets** — the demo account is protected (`demo_account_readonly`), its invoices/profile are not.
 - [ ] **Edit during a finalization** — a `PUT` that commits while finalize is running leaves PDF/XML and live row
   different (audit 2026-12-23, B-10). Decided 2026-12-23: lock the row during finalize and update. Not built yet.
-- [ ] **Reopened invoice across the year change** — the issue date must lie in the current year, so from 2027-01-01 a
-  reopened `2026-xxx` invoice cannot be re-finalized with its 2026 date. Decided 2026-12-23: a re-finalization may
-  carry a date in the year of its number. Not built yet.
 - [ ] **Backups** — Coolify scheduled Postgres backups to off-box storage + a documented restore drill (GoBD retention).
 - [ ] **E-mail outbox** — delivery is queued in-process (`IEmailQueue`, no retry/persistence); a crash drops undelivered mail. If transactional/high-value mail is ever added, move to a durable outbox (persist in the triggering DB tx, worker delivers + marks sent, with retry). See ADR 0006 Consequences.
 
