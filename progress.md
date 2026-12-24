@@ -1,5 +1,16 @@
 # Progress
 
+## Fehlercodes für Ablehnungen (2026-12-24)
+
+- **Festschreiben, Wieder öffnen und Stornieren** (`769f7ae`, Tobis
+  Entscheidung): Eine Ablehnung trägt neben dem englischen Satz in `error` ein
+  Feld `code`, das Frontend übersetzt es (invoiceflow `077b990`). Die Sätze sind
+  unverändert, andere Fehler haben kein `code`. Liste der 16 Codes:
+  `../invoiceflow/docs/api-contract.md`. Keine Migration.
+- Alle 16 Codes gegen ein Wegwerf-Postgres gesehen. `invoice_already_cancelled`
+  (zwei gleichzeitige Stornos) hat keinen eigenen Test in der Suite.
+- **Tests: 374 grün** (373 → +1).
+
 ## Zwei Restpunkte aus dem Audit (2026-12-23, abends)
 
 - **Wieder geöffnete Rechnung über den Jahreswechsel** (`ffdb8e4`, Tobis

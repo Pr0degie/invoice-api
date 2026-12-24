@@ -128,6 +128,8 @@ one shape:
 `error` is a human-readable sentence, or a stable code where a client has to
 branch on it (`email_not_verified`, `demo_account_readonly`,
 `invalid_or_expired_token`, `invalid_current_password`, `validation_failed`).
+A refused finalize, reopen or cancel adds a `code` with the reason, e.g.
+`recipient_country_unknown`, for clients that show their own text.
 This includes the `401` for a missing or invalid Bearer token, `403`, unknown
 routes (`404`), wrong method (`405`), wrong content type (`415`), rate limiting
 (`429`) and unexpected failures (`500`, always the generic
