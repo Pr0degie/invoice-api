@@ -69,10 +69,11 @@ public static class ErrorResponses
         return WriteAsync(ctx.HttpContext, status, MessageFor(status));
     }
 
-    public static Task WriteAsync(HttpContext ctx, int status, string message, CancellationToken ct = default)
+    public static Task WriteAsync(
+        HttpContext ctx, int status, string message, string? code = null, CancellationToken ct = default)
     {
         ctx.Response.StatusCode = status;
-        return ctx.Response.WriteAsJsonAsync(new ErrorResponse(message), ct);
+        return ctx.Response.WriteAsJsonAsync(new ErrorResponse(message, code), ct);
     }
 
     /// <summary>Generic sentence for a status code that arrives without its own message.</summary>

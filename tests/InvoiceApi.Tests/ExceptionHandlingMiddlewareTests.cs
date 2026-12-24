@@ -43,6 +43,17 @@ public class ExceptionHandlingMiddlewareTests
     }
 
     [Fact]
+    public async Task Code_StandsNextToTheSentence_AndIsLeftOutWithoutOne()
+    {
+        var coded = await Run(new ConflictException("Only draft invoices can be finalized.", "invoice_not_draft"));
+        var plain = await Run(new ConflictException("Only draft invoices can be edited."));
+
+        (await Raw(coded)).Should().Be(
+            "{\"error\":\"Only draft invoices can be finalized.\",\"code\":\"invoice_not_draft\"}");
+        (await Raw(plain)).Should().Be("{\"error\":\"Only draft invoices can be edited.\"}");
+    }
+
+    [Fact]
     public async Task UnhandledException_Returns500_WithGenericErrorBody()
     {
         // Used to leave the middleware untouched: an empty 500 in Production

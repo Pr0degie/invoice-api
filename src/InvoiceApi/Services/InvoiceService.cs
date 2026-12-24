@@ -247,7 +247,7 @@ public class InvoiceService(AppDbContext db, ICurrentUserService currentUser, IP
         var today = Today();
 
         if (issueDate > today)
-            throw new ValidationException("The issue date must not be in the future.");
+            throw new ValidationException("The issue date must not be in the future.", "issue_date_in_future");
 
         // Held until the commit below: the PDF and the XML are rendered from what is
         // loaded here, so no edit may change the draft in between.
@@ -264,7 +264,7 @@ public class InvoiceService(AppDbContext db, ICurrentUserService currentUser, IP
         EnsureIssueDateYearAllowed(issueDate, today, invoice.Number);
 
         if (invoice.ServiceDate is null && invoice.ServicePeriodStart is null)
-            throw new ConflictException("A service date or service period is required to finalize (§ 14 Abs. 4 UStG).");
+            throw new ConflictException("A service date or service period is required to finalize (§ 14 Abs. 4 UStG).", "service_date_missing");
 
         var user = await db.Users.FindAsync([userId], ct);
         if (user is null || user.DeletedAt is not null) // anonymized account (ADR 0005) = gone
@@ -304,7 +304,8 @@ public class InvoiceService(AppDbContext db, ICurrentUserService currentUser, IP
             await rowLock.CommitAsync(ct);
         return invoice.ToResponse();
 
-        static Exception NotADraft(InvoiceStatus _) => new ConflictException("Only draft invoices can be finalized.");
+        static Exception NotADraft(InvoiceStatus _) => new ConflictException(
+            "Only draft invoices can be finalized.", "invoice_not_draft");
     }
 
     // Deliberate, audited exception to invoice immutability (ADR 0003): a finalized
@@ -322,7 +323,7 @@ public class InvoiceService(AppDbContext db, ICurrentUserService currentUser, IP
             ?? throw new NotFoundException($"Invoice {id} not found.");
 
         if (invoice.Type == InvoiceType.Cancellation)
-            throw new ConflictException("Cancellation invoices cannot be reopened.");
+            throw new ConflictException("Cancellation invoices cannot be reopened.", "cancellation_not_reopenable");
 
         if (invoice.Status != InvoiceStatus.Finalized)
             throw NotReopenable(invoice.Status);
@@ -351,9 +352,9 @@ public class InvoiceService(AppDbContext db, ICurrentUserService currentUser, IP
         return invoice.ToResponse();
 
         static Exception NotReopenable(InvoiceStatus status) => status == InvoiceStatus.Draft
-            ? new ValidationException("The invoice is already a draft.")
+            ? new ValidationException("The invoice is already a draft.", "invoice_already_draft")
             : new ConflictException(
-                $"Cannot reopen a {status} invoice — corrections go through Storno + new invoice.");
+                $"Cannot reopen a {status} invoice — corrections go through Storno + new invoice.", "invoice_not_reopenable");
     }
 
     public async Task<InvoiceResponse> CancelAsync(Guid id, CancellationToken ct = default)
@@ -367,7 +368,7 @@ public class InvoiceService(AppDbContext db, ICurrentUserService currentUser, IP
             ?? throw new NotFoundException($"Invoice {id} not found.");
 
         if (invoice.Type == InvoiceType.Cancellation)
-            throw new ConflictException("A cancellation invoice cannot be cancelled.");
+            throw new ConflictException("A cancellation invoice cannot be cancelled.", "cancellation_not_cancellable");
 
         if (invoice.Status != InvoiceStatus.Finalized)
             throw NotCancellable(invoice.Status);
@@ -423,9 +424,9 @@ public class InvoiceService(AppDbContext db, ICurrentUserService currentUser, IP
         await AssignNumberAndSaveAsync(storno, user, invoice, NotCancellable, ct);
         return storno.ToResponse();
 
-        static Exception NotCancellable(InvoiceStatus status) => new ConflictException(status == InvoiceStatus.Paid
-            ? "Paid invoices must be set back to Finalized before cancelling."
-            : "Only finalized invoices can be cancelled.");
+        static Exception NotCancellable(InvoiceStatus status) => status == InvoiceStatus.Paid
+            ? new ConflictException("Paid invoices must be set back to Finalized before cancelling.", "invoice_paid")
+            : new ConflictException("Only finalized invoices can be cancelled.", "invoice_not_finalized");
     }
 
     public async Task DeleteAsync(Guid id, CancellationToken ct = default)
@@ -559,9 +560,11 @@ public class InvoiceService(AppDbContext db, ICurrentUserService currentUser, IP
         if (issueDate.Value.Year == numberYear)
             return;
 
-        throw new ValidationException(numberYear is null || numberYear == today.Year
-            ? "The issue date must be in the current year."
-            : "The issue date must be in the current year or in the year of the invoice number.");
+        throw numberYear is null || numberYear == today.Year
+            ? new ValidationException("The issue date must be in the current year.", "issue_date_not_in_current_year")
+            : new ValidationException(
+                "The issue date must be in the current year or in the year of the invoice number.",
+                "issue_date_not_in_number_year");
     }
 
     // "2026-001", or "INV-2026-0001" on invoices from before ADR 0002
@@ -585,7 +588,8 @@ public class InvoiceService(AppDbContext db, ICurrentUserService currentUser, IP
 
         if (missing.Count > 0)
             throw new ConflictException(
-                $"Sender profile incomplete — missing: {string.Join(", ", missing)}. Complete your tax settings first.");
+                $"Sender profile incomplete — missing: {string.Join(", ", missing)}. Complete your tax settings first.",
+                "sender_profile_incomplete");
     }
 
     // Structured buyer data required for a valid E-Rechnung (XRechnung): buyer
@@ -601,7 +605,8 @@ public class InvoiceService(AppDbContext db, ICurrentUserService currentUser, IP
 
         if (missing.Count > 0)
             throw new ConflictException(
-                $"Recipient data incomplete for E-Rechnung — missing: {string.Join(", ", missing)}. Add the structured recipient address and email.");
+                $"Recipient data incomplete for E-Rechnung — missing: {string.Join(", ", missing)}. Add the structured recipient address and email.",
+                "recipient_incomplete");
     }
 
     // The XRechnung needs ISO country codes. An unrecognised value would end up as
@@ -611,10 +616,12 @@ public class InvoiceService(AppDbContext db, ICurrentUserService currentUser, IP
     {
         if (!EInvoiceService.IsKnownCountry(user.Country))
             throw new ConflictException(
-                $"Unknown country in the sender profile: \"{user.Country}\". Use the two-letter ISO code (e.g. FR) in your tax settings.");
+                $"Unknown country in the sender profile: \"{user.Country}\". Use the two-letter ISO code (e.g. FR) in your tax settings.",
+                "sender_country_unknown");
         if (!EInvoiceService.IsKnownCountry(invoice.RecipientCountryCode))
             throw new ConflictException(
-                $"Unknown recipient country code: \"{invoice.RecipientCountryCode}\". Use the two-letter ISO code (e.g. GB).");
+                $"Unknown recipient country code: \"{invoice.RecipientCountryCode}\". Use the two-letter ISO code (e.g. GB).",
+                "recipient_country_unknown");
     }
 
     // The persisted free-text RecipientAddress column (used by the PDF and legacy
@@ -693,7 +700,7 @@ public class InvoiceService(AppDbContext db, ICurrentUserService currentUser, IP
             {
                 // A concurrent request cancelled the same invoice first. Retrying
                 // with the next number would only hit the same index again.
-                throw new ConflictException("This invoice has already been cancelled.");
+                throw new ConflictException("This invoice has already been cancelled.", "invoice_already_cancelled");
             }
             catch (DbUpdateException)
             {

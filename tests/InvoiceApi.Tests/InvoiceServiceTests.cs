@@ -371,7 +371,7 @@ public class InvoiceServiceTests : IDisposable
 
         var act = () => _sut.FinalizeAsync(draft.Id);
 
-        (await act.Should().ThrowAsync<ConflictException>())
+        (await act.Should().ThrowAsync<ConflictException>()).Where(e => e.Code == "sender_profile_incomplete")
             .Which.Message.Should().Contain("tax number");
     }
 
@@ -395,7 +395,7 @@ public class InvoiceServiceTests : IDisposable
 
         var act = () => _sut.FinalizeAsync(draft.Id);
 
-        (await act.Should().ThrowAsync<ConflictException>())
+        (await act.Should().ThrowAsync<ConflictException>()).Where(e => e.Code == "service_date_missing")
             .Which.Message.Should().Contain("service date");
     }
 
@@ -408,7 +408,8 @@ public class InvoiceServiceTests : IDisposable
 
         var act = () => _sut.FinalizeAsync(draft.Id);
 
-        await act.Should().ThrowAsync<ConflictException>();
+        (await act.Should().ThrowAsync<ConflictException>())
+            .Which.Code.Should().Be("invoice_not_draft");
     }
 
     [Fact]
@@ -456,17 +457,17 @@ public class InvoiceServiceTests : IDisposable
 
         var act = () => _sut.FinalizeAsync(draft.Id);
 
-        (await act.Should().ThrowAsync<ConflictException>())
+        (await act.Should().ThrowAsync<ConflictException>()).Where(e => e.Code == "recipient_incomplete")
             .Which.Message.Should().Contain("recipient email");
     }
 
     [Theory]
-    [InlineData("Frankreich", "DE", "*sender profile*Frankreich*")]
-    [InlineData("276", "DE", "*sender profile*276*")]
-    [InlineData("Deutschland", "UK", "*recipient*UK*")]
-    [InlineData("Deutschland", "40", "*recipient*40*")]
+    [InlineData("Frankreich", "DE", "*sender profile*Frankreich*", "sender_country_unknown")]
+    [InlineData("276", "DE", "*sender profile*276*", "sender_country_unknown")]
+    [InlineData("Deutschland", "UK", "*recipient*UK*", "recipient_country_unknown")]
+    [InlineData("Deutschland", "40", "*recipient*40*", "recipient_country_unknown")]
     public async Task FinalizeAsync_ShouldThrowConflict_WhenACountryIsUnknown(
-        string senderCountry, string recipientCountry, string message)
+        string senderCountry, string recipientCountry, string message, string code)
     {
         // The XRechnung would state DE while the PDF prints the text as entered
         await SeedCompleteUser(configure: u => u.Country = senderCountry);
@@ -474,7 +475,8 @@ public class InvoiceServiceTests : IDisposable
 
         var act = () => _sut.FinalizeAsync(draft.Id);
 
-        (await act.Should().ThrowAsync<ConflictException>()).WithMessage(message);
+        (await act.Should().ThrowAsync<ConflictException>()).WithMessage(message)
+            .Which.Code.Should().Be(code);
         (await SequenceCounter()).Should().Be(0);
     }
 
@@ -595,7 +597,7 @@ public class InvoiceServiceTests : IDisposable
 
         var act = () => sut.FinalizeAsync(draft.Id, issueDate: DateOnly.Parse(issueDate));
 
-        (await act.Should().ThrowAsync<ValidationException>())
+        (await act.Should().ThrowAsync<ValidationException>()).Where(e => e.Code == "issue_date_not_in_current_year")
             .WithMessage("The issue date must be in the current year.");
         (await _db.InvoiceNumberSequences.AnyAsync()).Should().BeFalse();
     }
@@ -656,7 +658,7 @@ public class InvoiceServiceTests : IDisposable
 
         var act = () => sut.FinalizeAsync(id, issueDate: DateOnly.Parse(issueDate));
 
-        (await act.Should().ThrowAsync<ValidationException>())
+        (await act.Should().ThrowAsync<ValidationException>()).Where(e => e.Code == "issue_date_not_in_number_year")
             .WithMessage("The issue date must be in the current year or in the year of the invoice number.");
         (await _db.Invoices.SingleAsync(i => i.Id == id)).Status.Should().Be(InvoiceStatus.Draft);
     }
@@ -684,7 +686,7 @@ public class InvoiceServiceTests : IDisposable
 
         var act = () => _sut.FinalizeAsync(draft.Id, issueDate: Today.AddDays(1));
 
-        (await act.Should().ThrowAsync<ValidationException>())
+        (await act.Should().ThrowAsync<ValidationException>()).Where(e => e.Code == "issue_date_in_future")
             .Which.Message.Should().Contain("future");
     }
 
@@ -900,7 +902,8 @@ public class InvoiceServiceTests : IDisposable
 
         var act = () => _sut.CancelAsync(draft.Id);
 
-        await act.Should().ThrowAsync<ConflictException>();
+        (await act.Should().ThrowAsync<ConflictException>())
+            .Which.Code.Should().Be("invoice_not_finalized");
     }
 
     [Fact]
@@ -911,7 +914,7 @@ public class InvoiceServiceTests : IDisposable
 
         var act = () => _sut.CancelAsync(id);
 
-        (await act.Should().ThrowAsync<ConflictException>())
+        (await act.Should().ThrowAsync<ConflictException>()).Where(e => e.Code == "invoice_paid")
             .Which.Message.Should().Contain("Paid");
     }
 
@@ -923,7 +926,8 @@ public class InvoiceServiceTests : IDisposable
 
         var act = () => _sut.CancelAsync(id);
 
-        await act.Should().ThrowAsync<ConflictException>();
+        (await act.Should().ThrowAsync<ConflictException>())
+            .Which.Code.Should().Be("invoice_not_finalized");
     }
 
     [Fact]
@@ -968,7 +972,8 @@ public class InvoiceServiceTests : IDisposable
 
         var act = () => _sut.CancelAsync(storno.Id);
 
-        await act.Should().ThrowAsync<ConflictException>();
+        (await act.Should().ThrowAsync<ConflictException>())
+            .Which.Code.Should().Be("cancellation_not_cancellable");
     }
 
     [Fact]
@@ -1309,7 +1314,8 @@ public class InvoiceServiceTests : IDisposable
 
         var act = () => _sut.ReopenAsync(draft.Id);
 
-        await act.Should().ThrowAsync<ValidationException>();
+        (await act.Should().ThrowAsync<ValidationException>())
+            .Which.Code.Should().Be("invoice_already_draft");
     }
 
     [Fact]
@@ -1320,7 +1326,7 @@ public class InvoiceServiceTests : IDisposable
 
         var act = () => _sut.ReopenAsync(id);
 
-        (await act.Should().ThrowAsync<ConflictException>())
+        (await act.Should().ThrowAsync<ConflictException>()).Where(e => e.Code == "invoice_not_reopenable")
             .Which.Message.Should().Contain("Storno");
     }
 
@@ -1332,7 +1338,8 @@ public class InvoiceServiceTests : IDisposable
 
         var act = () => _sut.ReopenAsync(id);
 
-        await act.Should().ThrowAsync<ConflictException>();
+        (await act.Should().ThrowAsync<ConflictException>())
+            .Which.Code.Should().Be("invoice_not_reopenable");
     }
 
     [Fact]
@@ -1343,7 +1350,8 @@ public class InvoiceServiceTests : IDisposable
 
         var act = () => _sut.ReopenAsync(storno.Id);
 
-        await act.Should().ThrowAsync<ConflictException>();
+        (await act.Should().ThrowAsync<ConflictException>())
+            .Which.Code.Should().Be("cancellation_not_reopenable");
     }
 
     [Fact]

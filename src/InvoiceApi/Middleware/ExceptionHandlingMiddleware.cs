@@ -26,7 +26,7 @@ public class ExceptionHandlingMiddleware(RequestDelegate next, ILogger<Exception
 
             if (StatusCodeFor(ex) is int status)
             {
-                await ErrorResponses.WriteAsync(ctx, status, ex.Message);
+                await ErrorResponses.WriteAsync(ctx, status, ex.Message, (ex as AppException)?.Code);
                 return;
             }
 

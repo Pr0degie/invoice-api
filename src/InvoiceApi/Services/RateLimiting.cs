@@ -85,7 +85,7 @@ public static class RateLimiting
             rejected.HttpContext,
             StatusCodes.Status429TooManyRequests,
             ErrorResponses.MessageFor(StatusCodes.Status429TooManyRequests),
-            ct));
+            ct: ct));
     }
 
     private static string ClientIp(HttpContext ctx) =>
