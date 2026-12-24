@@ -105,7 +105,7 @@ GET    /api/invoices                — list (filter: ?status=Paid&page=1&pageSi
 GET    /api/invoices/stats          — dashboard KPIs (?from=<iso>&to=<iso>)
 GET    /api/invoices/{id}           — get single invoice
 PUT    /api/invoices/{id}           — edit invoice (drafts only, 409 otherwise)
-POST   /api/invoices/{id}/finalize  — stamp issue date (today, or optional past { issueDate }), assign number, snapshot tax data, archive PDF + E-Rechnung XML (drafts only; requires seller phone + structured recipient address & email)
+POST   /api/invoices/{id}/finalize  — stamp issue date (today, or an optional earlier { issueDate } in the current year; a reopened invoice also in the year of its number), assign number, snapshot tax data, archive PDF + E-Rechnung XML (drafts only; requires seller phone + structured recipient address & email)
 POST   /api/invoices/{id}/reopen    — reset Finalized → Draft for pre-dispatch corrections (audited, number retained; re-finalize reuses it)
 POST   /api/invoices/{id}/cancel    — create a Stornorechnung, original becomes Cancelled (finalized only)
 PATCH  /api/invoices/{id}/status    — mark paid / undo (Finalized ⇄ Paid only)
@@ -155,7 +155,7 @@ Content-Type: application/json
 
 { "email": "tobias@example.com", "password": "supersecret", "name": "Tobias Dev" }
 
-# Response: 201 { "message": "Registrierung erfolgreich. Bitte bestätige ..." }
+# Response: 201 { "message": "Registrierung erfolgreich. Bitte bestätigen Sie ..." }
 
 # 2. Redeem the link from the e-mail (in Dev: printed to the log), then log in
 POST /api/auth/verify-email   { "token": "<from link>" }        # → 204
